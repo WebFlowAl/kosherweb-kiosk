@@ -1,0 +1,2023 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Kiosk Launcher — iPadOS Edition</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- SF-like crisp typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --obsidian: #05070e;
+      --silk-top: #eef2f9;
+      --silk-mid: #f6f8fc;
+      --silk-bot: #ffffff;
+      --glass-card: rgba(255, 255, 255, 0.46);
+      --glass-card-hover: rgba(255, 255, 255, 0.72);
+      --glass-border-top: rgba(255, 255, 255, 0.92);
+      --glass-border-sub: rgba(255, 255, 255, 0.38);
+      --dock-surface: rgba(255, 255, 255, 0.54);
+      --ink-primary: #141e30;
+      --ink-secondary: rgba(20, 30, 48, 0.62);
+      --shadow-ambient: 0 22px 48px -12px rgba(15, 23, 42, 0.14), 0 8px 20px -6px rgba(15, 23, 42, 0.08);
+      --shadow-specular: inset 0 1.5px 0 rgba(255, 255, 255, 0.95), inset 1px 0 0 rgba(255, 255, 255, 0.6), inset 0 -1px 2px rgba(148, 163, 184, 0.16);
+      --spring-ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --bounce-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+      touch-action: pan-y;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "SF Pro Display", "Plus Jakarta Sans", "Inter", sans-serif;
+      background-color: var(--obsidian);
+      color: var(--ink-primary);
+    }
+
+    #intro-curtain {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background-color: var(--obsidian);
+      overflow: hidden;
+      pointer-events: none;
+      will-change: opacity, transform;
+      transition: opacity 0.95s var(--spring-ease), visibility 0.95s;
+    }
+
+    #intro-curtain.done {
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    .gemini-bloom {
+      position: absolute;
+      left: 50%;
+      bottom: -42%;
+      width: 175vmax;
+      height: 135vmax;
+      border-radius: 50%;
+      transform: translate3d(-50%, 38%, 0) scale(0.68);
+      background: radial-gradient(
+        ellipse at 50% 62%,
+        #f8fafc 0%,
+        rgba(56, 189, 248, 0.92) 22%,
+        rgba(37, 99, 235, 0.85) 42%,
+        rgba(139, 92, 246, 0.72) 60%,
+        rgba(5, 7, 14, 0) 84%
+      );
+      filter: blur(60px);
+      opacity: 0;
+      will-change: transform, opacity;
+      animation: bloomRise 1.6s var(--spring-ease) 0.15s forwards;
+    }
+
+    .gemini-veil {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, var(--silk-top) 0%, var(--silk-mid) 52%, var(--silk-bot) 100%);
+      opacity: 0;
+      will-change: opacity;
+      animation: veilFadeIn 0.9s var(--spring-ease) 0.75s forwards;
+    }
+
+    @keyframes bloomRise {
+      0%   { opacity: 0; transform: translate3d(-50%, 38%, 0) scale(0.68); }
+      40%  { opacity: 1; transform: translate3d(-50%, 4%, 0) scale(1.02); }
+      100% { opacity: 0.96; transform: translate3d(-50%, -30%, 0) scale(1.38); }
+    }
+
+    @keyframes veilFadeIn {
+      0%   { opacity: 0; }
+      100% { opacity: 1; }
+    }
+
+    #kiosk-shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: linear-gradient(160deg, var(--silk-top) 0%, var(--silk-mid) 48%, var(--silk-bot) 100%);
+      opacity: 0;
+      transform: translate3d(0, 0, 0) scale(1.02);
+      transition: opacity 0.9s var(--spring-ease), transform 0.9s var(--spring-ease);
+      will-change: opacity, transform;
+    }
+
+    #kiosk-shell.ready {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+
+    .light-wave {
+      position: absolute;
+      border-radius: 44% 56% 52% 48% / 48% 42% 58% 52%;
+      filter: blur(78px);
+      pointer-events: none;
+      will-change: transform, filter;
+      transform: translate3d(0, 0, 0);
+      transition: filter 0.6s ease;
+      z-index: 0;
+    }
+
+    .wave-l1 {
+      top: -16%;
+      left: -20%;
+      width: 58vw;
+      height: 88vh;
+      background: radial-gradient(circle at 46% 52%, rgba(56, 189, 248, 0.38), rgba(147, 197, 253, 0.28) 46%, rgba(196, 181, 253, 0.14) 74%, transparent 100%);
+      animation: driftLeftA 20s ease-in-out infinite alternate, waveHue 12s ease-in-out -2s infinite alternate;
+    }
+
+    .wave-l2 {
+      bottom: -22%;
+      left: -14%;
+      width: 50vw;
+      height: 62vh;
+      background: radial-gradient(circle at 50% 50%, rgba(125, 211, 252, 0.32), rgba(167, 243, 208, 0.22) 55%, transparent 100%);
+      animation: driftLeftB 15s ease-in-out -3s infinite alternate, waveHue 10s ease-in-out -5s infinite alternate;
+    }
+
+    .wave-r1 {
+      top: -14%;
+      right: -18%;
+      width: 58vw;
+      height: 92vh;
+      background: radial-gradient(circle at 54% 48%, rgba(139, 92, 246, 0.28), rgba(196, 181, 253, 0.24) 44%, rgba(224, 231, 255, 0.18) 72%, transparent 100%);
+      animation: driftRightA 22s ease-in-out infinite alternate, waveHue 11s ease-in-out -7s infinite alternate;
+    }
+
+    .wave-r2 {
+      bottom: -18%;
+      right: -12%;
+      width: 48vw;
+      height: 58vh;
+      background: radial-gradient(circle at 50% 50%, rgba(186, 230, 253, 0.34), rgba(221, 214, 254, 0.24) 55%, transparent 100%);
+      animation: driftRightB 17s ease-in-out -5s infinite alternate, waveHue 9s ease-in-out -1s infinite alternate;
+    }
+
+    .pearl-bloom {
+      position: absolute;
+      top: 12%;
+      left: 50%;
+      width: 66vw;
+      height: 54vh;
+      transform: translate3d(-50%, 0, 0);
+      background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.25) 60%, transparent 100%);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    @keyframes driftLeftA {
+      0%   { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+      100% { transform: translate3d(5vw, 4vh, 0) rotate(9deg) scale(1.06); }
+    }
+    @keyframes driftLeftB {
+      0%   { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+      100% { transform: translate3d(3vw, -4vh, 0) rotate(-6deg) scale(1.04); }
+    }
+    @keyframes driftRightA {
+      0%   { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+      100% { transform: translate3d(-5vw, 3vh, 0) rotate(-8deg) scale(1.07); }
+    }
+    @keyframes driftRightB {
+      0%   { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+      100% { transform: translate3d(-3vw, -4vh, 0) rotate(6deg) scale(1.04); }
+    }
+
+    /* Idle ambient: slow hue drift + light shift across the wave colors (9–12s loops) */
+    @keyframes waveHue {
+      0%   { filter: blur(78px) hue-rotate(-7deg) saturate(1.03); }
+      100% { filter: blur(78px) hue-rotate(9deg) saturate(1.12); }
+    }
+
+    /* Unlock brightening: wave colors lift seamlessly as the lock opens */
+    #kiosk-shell.unlocking .light-wave {
+      animation: none;
+      filter: blur(78px) brightness(1.16) saturate(1.18);
+    }
+
+    #lock-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      touch-action: none;
+      will-change: transform, opacity;
+      transition: transform 0.62s var(--spring-ease), opacity 0.5s var(--spring-ease), visibility 0.65s;
+    }
+
+    #lock-screen:active { cursor: grabbing; }
+
+    #lock-screen.unlocked {
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    /* Split-unlock: hero (date + clock) glides up and out while the cue sinks away,
+       revealing the home screen rising underneath — one fluid spring motion. */
+    .lock-hero {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      will-change: transform, opacity;
+      transition: transform 0.54s var(--spring-ease) 0.08s, opacity 0.42s ease-out 0.08s;
+    }
+
+    #lock-screen.unlocked .lock-hero {
+      transform: translate3d(0, -120%, 0) scale(1.08);
+      opacity: 0;
+    }
+
+    #lock-screen.unlocked .unlock-cue {
+      animation: none;
+      transform: translate3d(-50%, 72px, 0);
+      opacity: 0;
+    }
+
+    /* Live drag-follow: transitions off while the pointer is driving the layers */
+    #kiosk-shell.dragging #lock-screen,
+    #kiosk-shell.dragging .lock-hero,
+    #kiosk-shell.dragging #home-screen {
+      transition: none !important;
+    }
+
+    .lock-date {
+      font-size: clamp(1.1rem, 2.3vw, 1.55rem);
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: rgba(20, 30, 48, 0.72);
+      margin-bottom: -0.25rem;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+
+    .lock-clock {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Rounded", "Plus Jakarta Sans", sans-serif;
+      font-size: clamp(5.8rem, 20vw, 13.5rem);
+      font-weight: 700;
+      line-height: 0.94;
+      letter-spacing: -0.038em;
+      font-variant-numeric: tabular-nums;
+      background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.12) 0%,
+        rgba(230, 238, 250, 0.08) 48%,
+        rgba(190, 205, 230, 0.06) 100%
+      );
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      -webkit-text-stroke: 1px rgba(255, 255, 255, 0.9);
+      filter:
+        drop-shadow(0 10px 24px rgba(15, 23, 42, 0.10))
+        drop-shadow(0 1px 2px rgba(15, 23, 42, 0.10))
+        drop-shadow(0 -1px 0 rgba(255, 255, 255, 0.95));
+      /* Idle sheen: light slowly sweeps through the glass numerals (interior stays clear) */
+      background-size: 100% 260%;
+      background-position: 50% 0%;
+      animation: clockSheen 9s ease-in-out infinite alternate;
+    }
+
+    @keyframes clockSheen {
+      0%   { background-position: 50% 0%; }
+      100% { background-position: 50% 100%; }
+    }
+
+    .lock-colon {
+      display: inline-block;
+      transform: translateY(-0.07em);
+      margin: 0 0.03em;
+      animation: colonBreath 2.4s ease-in-out infinite;
+    }
+
+    @keyframes colonBreath {
+      0%, 100% { opacity: 0.95; }
+      50%      { opacity: 0.48; }
+    }
+
+    .unlock-cue {
+      position: absolute;
+      bottom: max(36px, env(safe-area-inset-bottom, 36px));
+      left: 50%;
+      transform: translate3d(-50%, 0, 0);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      padding: 0.65rem 1.3rem;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.56);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid var(--glass-border-top);
+      box-shadow: var(--shadow-ambient), var(--shadow-specular);
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: rgba(20, 30, 48, 0.78);
+      letter-spacing: -0.01em;
+      animation: cueFloat 2.8s ease-in-out infinite;
+      transition: transform 0.5s var(--spring-ease), opacity 0.4s ease-out;
+    }
+
+    @keyframes cueFloat {
+      0%, 100% { transform: translate3d(-50%, 0, 0); opacity: 0.86; }
+      50%      { transform: translate3d(-50%, -6px, 0); opacity: 1; }
+    }
+
+    #home-screen {
+      position: relative;
+      z-index: 20;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      transform: translate3d(0, 26px, 0) scale(0.96);
+      pointer-events: none;
+      will-change: transform, opacity;
+      transition: transform 0.62s var(--spring-ease), opacity 0.5s var(--spring-ease);
+    }
+
+    #home-screen.visible {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+      pointer-events: auto;
+    }
+
+    .top-bar {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: max(16px, env(safe-area-inset-top, 16px)) 24px 8px 24px;
+    }
+
+    .glass-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.4rem 0.85rem;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.52);
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: rgba(20, 30, 48, 0.82);
+    }
+
+    .lock-btn {
+      cursor: pointer;
+      transition: transform 0.2s var(--bounce-ease), background 0.2s ease;
+    }
+    .lock-btn:hover { background: rgba(255, 255, 255, 0.8); transform: scale(1.04); }
+    .lock-btn:active { transform: scale(0.94); }
+
+    .mini-clock-row {
+      text-align: center;
+      margin-top: 2px;
+      margin-bottom: 6px;
+    }
+    .mini-clock-time {
+      font-size: clamp(1.9rem, 4.2vw, 2.75rem);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: rgba(20, 30, 48, 0.84);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.05;
+    }
+    .mini-clock-date {
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--ink-secondary);
+    }
+
+    .carousel-frame {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+      cursor: grab;
+      touch-action: pan-y;
+    }
+    .carousel-frame:active { cursor: grabbing; }
+
+    .carousel-track {
+      display: flex;
+      width: 100%;
+      height: 100%;
+      will-change: transform;
+      transition: transform 0.52s var(--spring-ease);
+    }
+
+    .carousel-track.dragging {
+      transition: none;
+    }
+
+    .app-page {
+      flex: 0 0 100%;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.5rem 2rem 8.2rem 2rem;
+    }
+
+    .apps-grid {
+      width: 100%;
+      max-width: 960px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: clamp(1rem, 2.8vw, 2.2rem) clamp(0.75rem, 2.5vw, 2rem);
+      justify-items: center;
+      align-items: start;
+    }
+
+    @media (max-width: 680px) {
+      .apps-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1.15rem 0.65rem;
+      }
+      .app-page {
+        padding: 0.5rem 1rem 8.5rem 1rem;
+      }
+    }
+
+    .app-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.58rem;
+      background: transparent;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      outline: none;
+      transition: transform 0.24s var(--bounce-ease);
+    }
+    .app-tile:hover { transform: translate3d(0, -4px, 0) scale(1.04); }
+    .app-tile:active { transform: scale(0.91); }
+
+    .squircle-glass {
+      position: relative;
+      width: clamp(76px, 10.5vw, 100px);
+      height: clamp(76px, 10.5vw, 100px);
+      border-radius: 28px;
+      background: var(--glass-card);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border-top: 1px solid var(--glass-border-top);
+      border-left: 1px solid var(--glass-border-top);
+      border-right: 1px solid var(--glass-border-sub);
+      border-bottom: 1px solid var(--glass-border-sub);
+      box-shadow: var(--shadow-ambient), var(--shadow-specular);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      transition: background 0.22s ease, box-shadow 0.22s ease;
+    }
+
+    .squircle-glass::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 48%);
+      pointer-events: none;
+    }
+
+    .app-tile:hover .squircle-glass {
+      background: var(--glass-card-hover);
+      box-shadow: 0 26px 52px -12px rgba(15, 23, 42, 0.18), var(--shadow-specular);
+    }
+
+    .squircle-featured {
+      box-shadow:
+        0 20px 44px -10px rgba(22, 163, 74, 0.28),
+        0 8px 20px -6px rgba(15, 23, 42, 0.08),
+        var(--shadow-specular);
+    }
+
+    .squircle-core {
+      position: relative;
+      z-index: 1;
+      width: 66%;
+      height: 66%;
+      border-radius: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 22px -6px rgba(15, 23, 42, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    }
+
+    .app-badge {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      z-index: 3;
+      min-width: 22px;
+      height: 22px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #22c55e, #15803d);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid #fff;
+      box-shadow: 0 4px 10px rgba(22, 163, 74, 0.4);
+    }
+
+    .app-name {
+      font-size: clamp(0.76rem, 1.2vw, 0.88rem);
+      font-weight: 600;
+      color: rgba(20, 30, 48, 0.88);
+      text-align: center;
+      letter-spacing: -0.01em;
+      max-width: 116px;
+      text-shadow: 0 1px 2px rgba(255, 255, 255, 0.9);
+    }
+
+    .pager-dots {
+      position: fixed;
+      bottom: calc(max(18px, env(safe-area-inset-bottom, 18px)) + 84px);
+      left: 50%;
+      transform: translate3d(-50%, 0, 0);
+      z-index: 30;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.35rem 0.7rem;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.48);
+      backdrop-filter: blur(18px) saturate(180%);
+      -webkit-backdrop-filter: blur(18px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.8);
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.06);
+    }
+
+    .pager-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      background: rgba(20, 30, 48, 0.24);
+      transition: all 0.28s var(--spring-ease);
+    }
+    .pager-dot.active {
+      width: 22px;
+      background: rgba(20, 30, 48, 0.78);
+    }
+
+    .dock-wrapper {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: max(16px, env(safe-area-inset-bottom, 16px));
+      z-index: 40;
+      display: flex;
+      justify-content: center;
+      padding: 0 12px;
+      pointer-events: none;
+    }
+
+    .ipad-dock {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(0.45rem, 1.4vw, 0.95rem);
+      padding: clamp(0.5rem, 1.1vw, 0.72rem) clamp(0.65rem, 1.6vw, 1.1rem);
+      border-radius: 30px;
+      background: var(--dock-surface);
+      backdrop-filter: blur(32px) saturate(190%);
+      -webkit-backdrop-filter: blur(32px) saturate(190%);
+      border-top: 1px solid rgba(255, 255, 255, 0.94);
+      border-left: 1px solid rgba(255, 255, 255, 0.76);
+      border-right: 1px solid rgba(255, 255, 255, 0.52);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.44);
+      box-shadow:
+        0 26px 54px -14px rgba(15, 23, 42, 0.2),
+        0 8px 20px -6px rgba(15, 23, 42, 0.08),
+        var(--shadow-specular);
+      max-width: 100%;
+    }
+
+    .dock-item {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: transparent;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.24s var(--bounce-ease);
+    }
+
+    .dock-item:hover { transform: translate3d(0, -6px, 0) scale(1.09); }
+    .dock-item:active { transform: scale(0.92); }
+
+    .dock-icon-box {
+      width: clamp(42px, 6.2vw, 58px);
+      height: clamp(42px, 6.2vw, 58px);
+      border-radius: clamp(13px, 1.8vw, 17px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.78);
+      box-shadow: 0 10px 20px -6px rgba(15, 23, 42, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+    }
+
+    .dock-icon-box::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0) 50%);
+      pointer-events: none;
+    }
+
+    .dock-separator {
+      width: 1px;
+      height: clamp(28px, 4.2vw, 38px);
+      background: rgba(20, 30, 48, 0.14);
+      flex-shrink: 0;
+      margin: 0 2px;
+    }
+
+    .cal-weekday {
+      font-size: clamp(7px, 0.9vw, 9.5px);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #ef4444;
+      text-transform: uppercase;
+      line-height: 1;
+    }
+    .cal-day {
+      font-size: clamp(17px, 2.5vw, 24px);
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.05;
+      letter-spacing: -0.04em;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(15, 23, 42, 0.2);
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.25rem;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.26s ease, visibility 0.26s ease;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .modal-glass {
+      width: 100%;
+      max-width: 680px;
+      max-height: 82vh;
+      overflow-y: auto;
+      border-radius: 34px;
+      padding: 1.75rem;
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(36px) saturate(190%);
+      -webkit-backdrop-filter: blur(36px) saturate(190%);
+      border-top: 1px solid rgba(255, 255, 255, 0.96);
+      border-left: 1px solid rgba(255, 255, 255, 0.84);
+      border-right: 1px solid rgba(255, 255, 255, 0.52);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.44);
+      box-shadow: 0 32px 68px -16px rgba(15, 23, 42, 0.24), var(--shadow-specular);
+      transform: scale(0.92) translate3d(0, 16px, 0);
+      transition: transform 0.34s var(--spring-ease);
+    }
+
+    .modal-backdrop.open .modal-glass {
+      transform: scale(1) translate3d(0, 0, 0);
+    }
+
+    .modal-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.3rem 0.75rem;
+      justify-items: center;
+      margin-top: 1.25rem;
+    }
+    @media (min-width: 560px) {
+      .modal-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+
+    /* Reduced motion: no drift, sheen, or split travel — a simple fade in/out */
+    @media (prefers-reduced-motion: reduce) {
+      .light-wave, .lock-clock, .lock-colon, .unlock-cue, .gemini-bloom {
+        animation: none !important;
+      }
+      #lock-screen, .lock-hero, #home-screen, .unlock-cue {
+        transition: opacity 0.3s ease !important;
+      }
+      #lock-screen.unlocked .lock-hero { transform: none; }
+      #lock-screen.unlocked .unlock-cue { transform: translate3d(-50%, 0, 0); }
+      #home-screen, #home-screen.visible { transform: none; }
+    }
+
+    /* ============================================================
+       KIOSK 100 — deep glass waves scene, portal home, new dock
+       (overrides + new components; earlier rules stay as fallback)
+       ============================================================ */
+    #kiosk-shell {
+      background: linear-gradient(155deg, #071831 0%, #0b2b52 30%, #1e4d7b 55%, #2b6ea6 78%, #3a2e5c 100%);
+    }
+    .gemini-veil {
+      background: linear-gradient(180deg, #0b2b52 0%, #1e4d7b 52%, #2b6ea6 100%);
+    }
+    .pearl-bloom { opacity: 0.16; filter: blur(24px); }
+
+    #wave-scene {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      overflow: hidden;
+      pointer-events: none;
+      transition: filter 0.6s ease;
+    }
+    #wave-scene svg { width: 100%; height: 100%; display: block; }
+    #kiosk-shell.unlocking #wave-scene { filter: brightness(1.16) saturate(1.18); }
+    .wave-ribbon { will-change: transform; }
+    .wr-a { animation: driftLeftA 24s ease-in-out infinite alternate; }
+    .wr-b { animation: driftRightA 28s ease-in-out -6s infinite alternate; }
+    .wr-c { animation: driftLeftB 20s ease-in-out -3s infinite alternate; }
+    .wr-d { animation: driftRightB 26s ease-in-out -9s infinite alternate; }
+    .wr-e { animation: driftLeftA 30s ease-in-out -12s infinite alternate; }
+
+    /* --- Lock screen on deep waves --- */
+    .lock-date {
+      color: rgba(255, 255, 255, 0.88);
+      font-weight: 500;
+      text-shadow: 0 1px 14px rgba(2, 12, 30, 0.40);
+    }
+    .lock-clock {
+      background: linear-gradient(180deg, rgba(255,255,255,0.66) 0%, rgba(255,255,255,0.40) 52%, rgba(255,255,255,0.25) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-stroke: 1px rgba(255, 255, 255, 0.55);
+      filter:
+        drop-shadow(0 14px 34px rgba(2, 10, 30, 0.38))
+        drop-shadow(0 2px 6px rgba(2, 10, 30, 0.28))
+        drop-shadow(0 -1px 0 rgba(255, 255, 255, 0.75));
+      background-size: 100% 260%;
+      background-position: 50% 0%;
+    }
+    .unlock-cue {
+      background: rgba(255, 255, 255, 0.20);
+      border-color: rgba(255, 255, 255, 0.50);
+      color: rgba(255, 255, 255, 0.95);
+      box-shadow: 0 18px 40px -12px rgba(2, 10, 30, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+      backdrop-filter: blur(24px) saturate(160%);
+      -webkit-backdrop-filter: blur(24px) saturate(160%);
+    }
+
+    /* --- Glass pinwheel (lock screen, own layer) --- */
+    .lock-pinwheel {
+      margin-top: clamp(20px, 4.5vh, 58px);
+      width: clamp(250px, 42vmin, 370px);
+      aspect-ratio: 1 / 1;
+      will-change: transform, opacity;
+      transition: transform 0.54s var(--spring-ease) 0.08s, opacity 0.42s ease-out 0.08s;
+      filter: drop-shadow(0 24px 44px rgba(2, 10, 30, 0.35));
+    }
+    .lock-pinwheel svg { width: 100%; height: 100%; display: block; overflow: visible; }
+    .pw-piece {
+      stroke: rgba(255, 255, 255, 0.60);
+      stroke-width: 2;
+      stroke-linejoin: round;
+      transform-box: fill-box;
+      transform-origin: center;
+      transition: transform 0.5s var(--spring-ease) 0.06s;
+    }
+    #lock-screen.unlocked .lock-pinwheel {
+      transform: translate3d(0, -60%, 0) scale(1.05);
+      opacity: 0;
+    }
+    #lock-screen.unlocked .pw-piece {
+      transform: translate(var(--pdx, 0px), var(--pdy, 0px)) scale(1.07);
+    }
+    #kiosk-shell.dragging .lock-pinwheel { transition: none !important; }
+
+    /* --- Portal home --- */
+    #home-screen { overflow: hidden; }
+    .kw-header {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin: max(14px, env(safe-area-inset-top, 14px)) 18px 0;
+      padding: 12px 16px;
+      border-radius: 26px;
+      background: rgba(208, 231, 250, 0.20);
+      backdrop-filter: blur(26px) saturate(170%);
+      -webkit-backdrop-filter: blur(26px) saturate(170%);
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      box-shadow: 0 18px 40px -14px rgba(2, 10, 30, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    }
+    .kw-brand {
+      display: flex; align-items: center; gap: 10px;
+      color: #fff; font-weight: 800; font-size: 1.28rem; letter-spacing: -0.02em;
+      text-shadow: 0 1px 10px rgba(2, 12, 30, 0.35);
+      white-space: nowrap;
+    }
+    .kw-brand svg { width: 36px; height: 36px; flex: 0 0 auto; filter: drop-shadow(0 4px 10px rgba(2,10,30,0.35)); }
+    .kw-search {
+      flex: 1 1 240px; max-width: 560px;
+      display: flex; align-items: center; gap: 8px;
+      background: rgba(255, 255, 255, 0.22);
+      border: 1px solid rgba(255, 255, 255, 0.40);
+      border-radius: 999px; padding: 0 8px 0 16px; min-height: 48px;
+      color: rgba(255, 255, 255, 0.85);
+    }
+    .kw-search input {
+      flex: 1; min-width: 0; background: transparent; border: 0; outline: 0;
+      color: #fff; font-size: 0.95rem; font-family: inherit;
+      user-select: text; -webkit-user-select: text; -webkit-touch-callout: default;
+    }
+    .kw-search input::placeholder { color: rgba(255, 255, 255, 0.72); }
+    .kw-search-clear {
+      flex: 0 0 auto; width: 34px; height: 34px; border-radius: 999px; border: 0;
+      background: rgba(255, 255, 255, 0.25); color: #fff; font-size: 1.05rem; line-height: 1;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+    }
+    .kw-nav { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
+    .kw-nav-pill {
+      min-height: 48px; padding: 0 16px; border-radius: 999px;
+      border: 1px solid transparent; background: transparent;
+      color: rgba(255, 255, 255, 0.88); font-weight: 600; font-size: 0.92rem;
+      font-family: inherit; cursor: pointer; transition: background 0.2s ease, transform 0.15s ease;
+    }
+    .kw-nav-pill:hover { background: rgba(255, 255, 255, 0.16); }
+    .kw-nav-pill:active { transform: scale(0.96); }
+    .kw-nav-pill.active { background: rgba(255, 255, 255, 0.30); border-color: rgba(255, 255, 255, 0.50); color: #fff; }
+
+    #home-scroll {
+      position: relative; z-index: 2; flex: 1; width: 100%;
+      overflow-y: auto; overflow-x: hidden;
+      padding: 18px 18px 132px;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.35) transparent;
+    }
+    .glass-panel {
+      background: rgba(208, 231, 250, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.38);
+      border-radius: 26px; padding: 20px 20px 14px;
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 18px 40px -18px rgba(2, 10, 30, 0.40);
+    }
+    .kw-h1 { color: #fff; font-size: clamp(1.35rem, 3vw, 1.8rem); font-weight: 800; letter-spacing: -0.02em; margin: 0 0 14px; text-shadow: 0 1px 12px rgba(2,12,30,0.30); }
+    .kw-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+    .kw-chips::-webkit-scrollbar { display: none; }
+    .kw-chip {
+      flex: 0 0 auto; min-height: 48px; padding: 0 18px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.35);
+      color: rgba(255, 255, 255, 0.92); font-weight: 600; font-size: 0.9rem; font-family: inherit;
+      cursor: pointer; transition: background 0.2s ease, transform 0.15s ease;
+    }
+    .kw-chip:active { transform: scale(0.96); }
+    .kw-chip.active { background: rgba(255, 255, 255, 0.88); color: #12325e; border-color: #fff; }
+    .kw-dir-head { color: rgba(255, 255, 255, 0.85); font-size: 0.9rem; font-weight: 600; margin: 18px 4px 10px; text-shadow: 0 1px 8px rgba(2,12,30,0.35); }
+
+    .biz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(238px, 1fr)); gap: 16px; }
+    .biz-card {
+      display: flex; flex-direction: column; padding: 18px; border-radius: 24px;
+      background: linear-gradient(165deg, rgba(226, 240, 253, 0.30), rgba(160, 200, 240, 0.15));
+      border: 1px solid rgba(255, 255, 255, 0.42);
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.50), 0 16px 34px -14px rgba(2, 10, 30, 0.38);
+      cursor: pointer; text-align: left; font-family: inherit;
+      transition: transform 0.2s var(--bounce-ease), background 0.2s ease;
+    }
+    .biz-card:hover { transform: translate3d(0, -3px, 0); }
+    .biz-card:active { transform: scale(0.985); }
+    .biz-logo {
+      width: 64px; height: 64px; border-radius: 16px; background: #fff;
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden; position: relative; flex: 0 0 auto;
+      box-shadow: 0 6px 14px rgba(2, 10, 30, 0.18); margin-bottom: 12px;
+    }
+    .biz-logo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 6px; }
+    .biz-mono {
+      width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(150deg, #fdfaf2, #f3ead3);
+      color: #a8842c; font-weight: 800; font-size: 1.3rem; letter-spacing: -0.02em;
+    }
+    .biz-card h3 { color: #fff; font-size: 1.05rem; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 3px; line-height: 1.25; text-shadow: 0 1px 8px rgba(2,12,30,0.30); }
+    .biz-sub { color: rgba(255, 255, 255, 0.78); font-size: 0.85rem; margin: 0; line-height: 1.35; }
+    .biz-card-btns { display: flex; gap: 8px; margin-top: auto; padding-top: 16px; flex-wrap: wrap; }
+    .biz-btn {
+      flex: 1 1 auto; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      padding: 0 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.22);
+      border: 1px solid rgba(255, 255, 255, 0.45); color: #fff; font-weight: 600; font-size: 0.9rem;
+      font-family: inherit; cursor: pointer; text-decoration: none; transition: background 0.2s ease, transform 0.15s ease;
+    }
+    .biz-btn:hover { background: rgba(255, 255, 255, 0.34); }
+    .biz-btn:active { transform: scale(0.96); }
+    .kw-empty {
+      margin-top: 16px; padding: 26px 20px; border-radius: 24px; text-align: center;
+      background: rgba(208, 231, 250, 0.14); border: 1px solid rgba(255, 255, 255, 0.32);
+      color: rgba(255, 255, 255, 0.9);
+    }
+    .kw-empty p { margin: 0 0 14px; font-size: 1rem; font-weight: 600; }
+    .glass-btn {
+      min-height: 48px; padding: 0 22px; border-radius: 999px; cursor: pointer;
+      background: rgba(255, 255, 255, 0.85); border: 1px solid #fff; color: #12325e;
+      font-weight: 700; font-size: 0.92rem; font-family: inherit;
+      box-shadow: 0 10px 24px -8px rgba(2, 10, 30, 0.4);
+    }
+    .glass-btn:active { transform: scale(0.97); }
+    .kw-more-row { display: flex; justify-content: center; margin: 20px 0 6px; }
+
+    .section-card {
+      margin-top: 18px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 22px; border-radius: 26px; text-decoration: none; cursor: pointer;
+      background: linear-gradient(165deg, rgba(226, 240, 253, 0.26), rgba(160, 200, 240, 0.13));
+      border: 1px solid rgba(255, 255, 255, 0.40);
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 18px 40px -18px rgba(2, 10, 30, 0.40);
+      transition: transform 0.2s var(--bounce-ease);
+    }
+    .section-card:hover { transform: translate3d(0, -3px, 0); }
+    .section-card h2 { color: #fff; font-size: 1.22rem; font-weight: 800; letter-spacing: -0.015em; margin: 0 0 4px; text-shadow: 0 1px 10px rgba(2,12,30,0.30); }
+    .section-card p { color: rgba(255, 255, 255, 0.78); font-size: 0.92rem; margin: 0; }
+    .section-chev { color: rgba(255, 255, 255, 0.85); font-size: 1.9rem; font-weight: 300; line-height: 1; flex: 0 0 auto; }
+
+    .kw-apps-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; margin: 30px 4px 14px; }
+    .kw-h2 { color: #fff; font-size: 1.3rem; font-weight: 800; letter-spacing: -0.02em; margin: 0; text-shadow: 0 1px 10px rgba(2,12,30,0.30); }
+    .kw-mini { color: rgba(255, 255, 255, 0.82); font-size: 0.88rem; font-weight: 600; margin-top: 3px; display: flex; gap: 7px; align-items: baseline; }
+    .kw-mini-time { font-size: 1.05rem; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
+    .kw-apps-grid { max-width: none; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); }
+    #home-screen .app-name { color: rgba(255, 255, 255, 0.94); text-shadow: 0 1px 8px rgba(2, 12, 30, 0.55); }
+    .kw-footer-space { height: 8px; }
+
+    /* --- New colorful dock --- */
+    .kw-dock-wrap {
+      position: absolute; left: 0; right: 0;
+      bottom: max(14px, env(safe-area-inset-bottom, 14px));
+      z-index: 40; display: flex; justify-content: center; padding: 0 12px; pointer-events: none;
+    }
+    .kw-dock {
+      pointer-events: auto; display: flex; align-items: flex-start;
+      gap: clamp(6px, 1.6vw, 16px);
+      padding: 12px 16px 10px; border-radius: 30px; max-width: 100%; overflow-x: auto; scrollbar-width: none;
+      background: rgba(215, 235, 252, 0.30);
+      backdrop-filter: blur(30px) saturate(180%);
+      -webkit-backdrop-filter: blur(30px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.50);
+      box-shadow: 0 26px 54px -14px rgba(2, 10, 30, 0.50), inset 0 1px 0 rgba(255, 255, 255, 0.60);
+    }
+    .kw-dock::-webkit-scrollbar { display: none; }
+    .kw-dock-item {
+      display: flex; flex-direction: column; align-items: center; gap: 5px;
+      background: none; border: 0; padding: 0; cursor: pointer; flex: 0 0 auto;
+      font-family: inherit; transition: transform 0.24s var(--bounce-ease);
+    }
+    .kw-dock-item:hover { transform: translate3d(0, -5px, 0) scale(1.06); }
+    .kw-dock-item:active { transform: scale(0.93); }
+    .kw-dock-icon {
+      width: 56px; height: 56px; border-radius: 16px; position: relative; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+      border: 1px solid rgba(255, 255, 255, 0.70);
+      box-shadow: 0 10px 20px -6px rgba(2, 10, 30, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    }
+    .kw-dock-icon::after {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 50%);
+      pointer-events: none;
+    }
+    .kw-dock-label { font-size: 0.68rem; font-weight: 600; color: rgba(255, 255, 255, 0.95); text-shadow: 0 1px 6px rgba(2, 12, 30, 0.55); white-space: nowrap; }
+
+    /* --- Business + call sheets --- */
+    .sheet-close {
+      position: absolute; top: 14px; right: 14px; width: 48px; height: 48px; border-radius: 999px;
+      border: 0; background: rgba(15, 23, 42, 0.06); color: #334155; font-size: 1.3rem; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; z-index: 2;
+    }
+    .sheet-close:hover { background: rgba(15, 23, 42, 0.12); }
+    .biz-glass, .call-glass { position: relative; }
+    .biz-sheet-head { display: flex; gap: 16px; align-items: center; padding-right: 44px; }
+    .biz-logo-lg {
+      width: 84px; height: 84px; border-radius: 20px; background: #fff; flex: 0 0 auto;
+      display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative;
+      box-shadow: 0 8px 18px rgba(2, 10, 30, 0.14); border: 1px solid rgba(15, 23, 42, 0.06);
+    }
+    .biz-logo-lg img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 8px; }
+    .biz-logo-lg .biz-mono { font-size: 1.7rem; }
+    .biz-sheet-head h3 { font-size: 1.35rem; font-weight: 800; color: #0f2440; letter-spacing: -0.02em; margin: 0 0 3px; line-height: 1.2; }
+    .biz-sheet-head p { margin: 0; color: #5b6b82; font-size: 0.92rem; font-weight: 600; }
+    .biz-line { display: flex; gap: 9px; align-items: flex-start; margin-top: 16px; color: #33465e; font-size: 0.95rem; line-height: 1.45; }
+    .biz-line svg { flex: 0 0 auto; margin-top: 2px; }
+    .biz-hours { margin-top: 14px; background: rgba(255, 255, 255, 0.55); border: 1px solid rgba(15, 23, 42, 0.06); border-radius: 18px; padding: 12px 16px; }
+    .biz-hours h4 { margin: 0 0 8px; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #7c8aa0; }
+    .biz-hours div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 0.9rem; color: #33465e; }
+    .biz-actions { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 20px; }
+    .sheet-btn {
+      flex: 1 1 auto; min-height: 52px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 0 18px; border-radius: 16px; border: 1px solid rgba(15, 23, 42, 0.10);
+      background: rgba(255, 255, 255, 0.75); color: #16324f; font-weight: 700; font-size: 0.95rem;
+      font-family: inherit; cursor: pointer; text-decoration: none; transition: transform 0.15s ease, background 0.2s ease;
+    }
+    .sheet-btn:active { transform: scale(0.97); }
+    .sheet-btn.primary { background: #14532d; border-color: #14532d; color: #fff; background: linear-gradient(145deg, #1d7a44, #14532d); }
+    .call-glass h3 { font-size: 1.3rem; font-weight: 800; color: #0f2440; letter-spacing: -0.02em; margin: 0 40px 2px 0; }
+    .call-sub { margin: 0 0 16px; color: #5b6b82; font-size: 0.9rem; font-weight: 600; }
+    .call-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 14px 16px; border-radius: 18px; margin-bottom: 10px; text-decoration: none;
+      background: rgba(255, 255, 255, 0.65); border: 1px solid rgba(15, 23, 42, 0.07);
+    }
+    .call-item .call-loc { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #7c8aa0; }
+    .call-item .call-num { font-size: 1.22rem; font-weight: 800; color: #0f2440; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+    .call-item .call-go {
+      flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
+      background: linear-gradient(145deg, #1d7a44, #14532d); color: #fff; font-weight: 700; font-size: 0.88rem;
+      padding: 10px 16px; border-radius: 999px;
+    }
+
+    /* --- In-page app frame (KosherChat) --- */
+    .frame-backdrop {
+      position: fixed; inset: 0; z-index: 95; display: none;
+      flex-direction: column; background: #0b2b52;
+    }
+    .frame-backdrop.open { display: flex; }
+    .frame-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: max(12px, env(safe-area-inset-top, 12px)) 16px 12px;
+      background: rgba(208, 231, 250, 0.18);
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.35);
+      color: #fff; font-weight: 700; font-size: 1rem;
+    }
+    .frame-close {
+      min-height: 48px; padding: 0 18px; border-radius: 999px; cursor: pointer;
+      background: rgba(255, 255, 255, 0.88); border: 1px solid #fff; color: #12325e;
+      font-weight: 700; font-size: 0.9rem; font-family: inherit;
+    }
+    #app-frame { flex: 1; width: 100%; border: 0; background: #fff; }
+
+
+    .kw-search-clear[hidden] { display: none; }
+    .lock-colon {
+      -webkit-text-fill-color: rgba(255, 255, 255, 0.55);
+      -webkit-text-stroke: 0;
+      background: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .wave-ribbon, .pw-piece, .lock-pinwheel { animation: none !important; transition: opacity 0.3s ease !important; }
+      #lock-screen.unlocked .lock-pinwheel { transform: none; }
+      #lock-screen.unlocked .pw-piece { transform: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="intro-curtain" aria-hidden="true">
+    <div class="gemini-bloom"></div>
+    <div class="gemini-veil"></div>
+  </div>
+
+  <div id="kiosk-shell">
+    <div class="light-wave wave-l1"></div>
+    <div class="light-wave wave-l2"></div>
+    <div class="light-wave wave-r1"></div>
+    <div class="light-wave wave-r2"></div>
+    <div class="pearl-bloom"></div>
+    <div id="wave-scene" aria-hidden="true">
+      <svg viewBox="0 0 1440 1600" preserveAspectRatio="none" aria-hidden="true" style="transform: rotate(-7deg) scale(1.18); transform-origin: 50% 50%;">
+        <defs>
+          <linearGradient id="wg1" x1="0" y1="0" x2="1" y2="0.35">
+            <stop offset="0" stop-color="#67E8F9" stop-opacity="0.55"/>
+            <stop offset="0.5" stop-color="#38BDF8" stop-opacity="0.38"/>
+            <stop offset="1" stop-color="#818CF8" stop-opacity="0.30"/>
+          </linearGradient>
+          <linearGradient id="wg2" x1="0" y1="0" x2="1" y2="0.3">
+            <stop offset="0" stop-color="#7DD3FC" stop-opacity="0.42"/>
+            <stop offset="0.55" stop-color="#6366F1" stop-opacity="0.34"/>
+            <stop offset="1" stop-color="#A78BFA" stop-opacity="0.30"/>
+          </linearGradient>
+          <linearGradient id="wg3" x1="0" y1="0" x2="1" y2="0.3">
+            <stop offset="0" stop-color="#99F6E4" stop-opacity="0.34"/>
+            <stop offset="0.5" stop-color="#2DD4BF" stop-opacity="0.30"/>
+            <stop offset="1" stop-color="#38BDF8" stop-opacity="0.36"/>
+          </linearGradient>
+          <linearGradient id="wg4" x1="0" y1="0" x2="1" y2="0.3">
+            <stop offset="0" stop-color="#93C5FD" stop-opacity="0.36"/>
+            <stop offset="1" stop-color="#C4B5FD" stop-opacity="0.32"/>
+          </linearGradient>
+          <linearGradient id="wg5" x1="0" y1="0" x2="1" y2="0.25">
+            <stop offset="0" stop-color="#38BDF8" stop-opacity="0.40"/>
+            <stop offset="0.6" stop-color="#2563EB" stop-opacity="0.34"/>
+            <stop offset="1" stop-color="#7C3AED" stop-opacity="0.36"/>
+          </linearGradient>
+        </defs>
+
+        <g class="wave-ribbon wr-b" style="filter: blur(7px); opacity: 0.75;">
+          <path d="M-80,420 C240,300 520,380 820,240 C1120,100 1320,140 1540,60 L1540,150 C1300,240 1080,210 800,340 C540,460 260,420 -80,520 Z" fill="url(#wg4)"/>
+        </g>
+        <g class="wave-ribbon wr-a">
+          <path d="M-80,700 C260,560 560,660 880,500 C1180,350 1360,400 1540,320 L1540,432 C1340,522 1120,480 840,622 C560,762 260,700 -80,812 Z" fill="url(#wg1)"/>
+          <path d="M-80,700 C260,560 560,660 880,500 C1180,350 1360,400 1540,320" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="7"/>
+          <path d="M-80,700 C260,560 560,660 880,500 C1180,350 1360,400 1540,320" fill="none" stroke="rgba(255,255,255,0.50)" stroke-width="2"/>
+        </g>
+        <g class="wave-ribbon wr-c">
+          <path d="M-80,1010 C280,850 600,980 920,800 C1200,645 1380,700 1540,620 L1540,762 C1360,852 1150,800 880,952 C600,1108 280,1000 -80,1152 Z" fill="url(#wg3)"/>
+          <path d="M-80,1010 C280,850 600,980 920,800 C1200,645 1380,700 1540,620" fill="none" stroke="rgba(255,255,255,0.13)" stroke-width="7"/>
+          <path d="M-80,1010 C280,850 600,980 920,800 C1200,645 1380,700 1540,620" fill="none" stroke="rgba(255,255,255,0.48)" stroke-width="2"/>
+        </g>
+        <g class="wave-ribbon wr-d">
+          <path d="M-80,1300 C300,1150 620,1290 940,1100 C1220,935 1400,990 1540,920 L1540,1062 C1380,1142 1180,1090 900,1252 C620,1412 300,1300 -80,1442 Z" fill="url(#wg2)"/>
+          <path d="M-80,1300 C300,1150 620,1290 940,1100 C1220,935 1400,990 1540,920" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="7"/>
+          <path d="M-80,1300 C300,1150 620,1290 940,1100 C1220,935 1400,990 1540,920" fill="none" stroke="rgba(255,255,255,0.44)" stroke-width="2"/>
+        </g>
+        <g class="wave-ribbon wr-e">
+          <path d="M-80,1560 C320,1420 640,1560 960,1380 C1240,1220 1420,1280 1540,1210 L1540,1640 L-80,1640 Z" fill="url(#wg5)"/>
+          <path d="M-80,1560 C320,1420 640,1560 960,1380 C1240,1220 1420,1280 1540,1210" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="7"/>
+          <path d="M-80,1560 C320,1420 640,1560 960,1380 C1240,1220 1420,1280 1540,1210" fill="none" stroke="rgba(255,255,255,0.42)" stroke-width="2"/>
+        </g>
+      </svg>
+    </div>
+
+    <section id="lock-screen" aria-label="Lock Screen">
+      <div class="lock-hero">
+        <div id="lock-date" class="lock-date">Monday, December 28</div>
+        <div class="lock-clock" aria-label="Current Time">
+          <span id="lock-hour">8</span><span class="lock-colon">:</span><span id="lock-minute">10</span>
+        </div>
+      </div>
+      <div class="lock-pinwheel" id="lock-pinwheel" aria-hidden="true">
+        <svg viewBox="0 0 240 240" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="pwg1" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#BAE6FD" stop-opacity="0.90"/>
+              <stop offset="0.55" stop-color="#7DD3FC" stop-opacity="0.62"/>
+              <stop offset="1" stop-color="#38BDF8" stop-opacity="0.30"/>
+            </linearGradient>
+            <linearGradient id="pwg2" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#E0E7FF" stop-opacity="0.90"/>
+              <stop offset="0.55" stop-color="#C7D2FE" stop-opacity="0.65"/>
+              <stop offset="1" stop-color="#A5B4FC" stop-opacity="0.32"/>
+            </linearGradient>
+            <linearGradient id="pwg3" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#FEF3C7" stop-opacity="0.95"/>
+              <stop offset="1" stop-color="#FCD34D" stop-opacity="0.45"/>
+            </linearGradient>
+            <linearGradient id="pwg4" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#FDE68A" stop-opacity="0.90"/>
+              <stop offset="0.55" stop-color="#FBBF24" stop-opacity="0.65"/>
+              <stop offset="1" stop-color="#F59E0B" stop-opacity="0.34"/>
+            </linearGradient>
+            <linearGradient id="pwg5" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#CCFBF1" stop-opacity="0.90"/>
+              <stop offset="0.55" stop-color="#5EEAD4" stop-opacity="0.62"/>
+              <stop offset="1" stop-color="#2DD4BF" stop-opacity="0.30"/>
+            </linearGradient>
+          </defs>
+          <polygon class="pw-piece" style="--pdx:-7px;--pdy:-6px" points="86,26 134,20 124,118 78,126" fill="url(#pwg1)"/>
+          <polygon class="pw-piece" style="--pdx:7px;--pdy:-6px" points="142,22 206,62 180,126 130,112" fill="url(#pwg2)"/>
+          <polygon class="pw-piece" style="--pdx:9px;--pdy:1px" points="194,116 216,148 182,164" fill="url(#pwg3)"/>
+          <polygon class="pw-piece" style="--pdx:-6px;--pdy:7px" points="84,124 124,136 114,212 60,166" fill="url(#pwg4)"/>
+          <polygon class="pw-piece" style="--pdx:6px;--pdy:7px" points="134,130 200,136 208,192 144,214" fill="url(#pwg5)"/>
+        </svg>
+      </div>
+      <div class="unlock-cue">
+        <span>Swipe anywhere to unlock</span>
+      </div>
+    </section>
+
+    <div id="home-screen">
+      <header class="kw-header">
+        <div class="kw-brand"><svg viewBox="0 0 240 240" fill="none" aria-hidden="true"><polygon points="86,26 134,20 124,118 78,126" fill="#7DD3FC" fill-opacity="0.9" stroke="rgba(255,255,255,0.55)" stroke-width="5" stroke-linejoin="round"/><polygon points="142,22 206,62 180,126 130,112" fill="#C7D2FE" fill-opacity="0.9" stroke="rgba(255,255,255,0.55)" stroke-width="5" stroke-linejoin="round"/><polygon points="194,116 216,148 182,164" fill="#FCD34D" fill-opacity="0.95" stroke="rgba(255,255,255,0.55)" stroke-width="5" stroke-linejoin="round"/><polygon points="84,124 124,136 114,212 60,166" fill="#FBBF24" fill-opacity="0.9" stroke="rgba(255,255,255,0.55)" stroke-width="5" stroke-linejoin="round"/><polygon points="134,130 200,136 208,192 144,214" fill="#5EEAD4" fill-opacity="0.9" stroke="rgba(255,255,255,0.55)" stroke-width="5" stroke-linejoin="round"/></svg><span>KosherWeb</span></div>
+        <div class="kw-search">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+          <input id="kw-search-input" type="text" placeholder="Search stores, products, codes, or ZIP..." autocomplete="off" aria-label="Search businesses" />
+          <button id="kw-search-clear" class="kw-search-clear" aria-label="Clear search" hidden>&times;</button>
+        </div>
+        <nav class="kw-nav" aria-label="Sections">
+          <button class="kw-nav-pill active" data-nav="home">Home</button>
+          <button class="kw-nav-pill" data-nav="directory">Directory</button>
+          <button class="kw-nav-pill" data-nav="shop">Shop</button>
+          <button class="kw-nav-pill" data-nav="realestate">Real Estate</button>
+          <button class="kw-nav-pill" data-nav="deals">Deals</button>
+          <button class="kw-nav-pill" data-nav="chat">Chat</button>
+        </nav>
+      </header>
+
+      <main id="home-scroll">
+        <section class="glass-panel">
+          <h1 class="kw-h1">Local businesses, one search.</h1>
+          <div id="kw-chips" class="kw-chips" aria-label="Categories"></div>
+        </section>
+
+        <div class="kw-dir-head"><span id="kw-dir-count"></span></div>
+        <section id="biz-grid" class="biz-grid" aria-label="Business Directory"></section>
+        <div id="kw-empty" class="kw-empty" hidden>
+          <p>No businesses match that search.</p>
+          <button id="kw-empty-reset" class="glass-btn">Clear search &amp; filters</button>
+        </div>
+        <div class="kw-more-row"><button id="kw-more" class="glass-btn">Show more businesses</button></div>
+
+        <a class="section-card" href="https://kosherweb.app/" target="_blank" rel="noopener noreferrer">
+          <div>
+            <h2>The Home of Housing &bull; Real Estate</h2>
+            <p>Homes, rentals and new listings across Monsey, Spring Valley &amp; more.</p>
+          </div>
+          <span class="section-chev" aria-hidden="true">&rsaquo;</span>
+        </a>
+        <a class="section-card" href="https://kosherweb.app/" target="_blank" rel="noopener noreferrer">
+          <div>
+            <h2>Baby Products &amp; Gear</h2>
+            <p>Strollers, furniture and everyday essentials in the KosherWeb shop.</p>
+          </div>
+          <span class="section-chev" aria-hidden="true">&rsaquo;</span>
+        </a>
+
+        <section class="kw-apps-head">
+          <div>
+            <h2 class="kw-h2">All Apps</h2>
+            <div class="kw-mini"><span id="mini-time" class="kw-mini-time">8:10</span><span aria-hidden="true">&bull;</span><span id="mini-date">Monday, December 28</span></div>
+          </div>
+          <button id="btn-lock" class="glass-pill lock-btn" aria-label="Lock Screen">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span>Lock</span>
+          </button>
+        </section>
+        <section id="apps-grid" class="apps-grid kw-apps-grid" aria-label="Apps"></section>
+        <div class="kw-footer-space"></div>
+      </main>
+
+      <div class="kw-dock-wrap">
+        <nav class="kw-dock" aria-label="Kiosk Dock">
+          <button class="kw-dock-item" data-dock="home">
+            <span class="kw-dock-icon" style="background: linear-gradient(145deg, #38BDF8, #2563EB);">
+              <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5.2 9.3V20a1 1 0 0 0 1 1h11.6a1 1 0 0 0 1-1V9.3"/><path d="M9.6 21v-5.8h4.8V21"/></svg>
+            </span>
+            <span class="kw-dock-label">Home</span>
+          </button>
+          <button class="kw-dock-item" data-dock="directory">
+            <span class="kw-dock-icon" style="background: linear-gradient(145deg, #A78BFA, #7C3AED);">
+              <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="15" height="18" rx="2"/><circle cx="12.5" cy="10" r="2.5"/><path d="M8.3 17.4c.7-1.9 2.3-2.9 4.2-2.9s3.5 1 4.2 2.9"/><path d="M2.8 8h2.2M2.8 12h2.2M2.8 16h2.2"/></svg>
+            </span>
+            <span class="kw-dock-label">Directory</span>
+          </button>
+          <button class="kw-dock-item" data-dock="shop">
+            <span class="kw-dock-icon" style="background: linear-gradient(145deg, #FBBF24, #D97706);">
+              <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1.1 12.1a2 2 0 0 1-2 1.9H8.1a2 2 0 0 1-2-1.9L5 8z"/><path d="M8.5 10.5V6.8a3.5 3.5 0 0 1 7 0v3.7"/></svg>
+            </span>
+            <span class="kw-dock-label">Shop</span>
+          </button>
+          <button class="kw-dock-item" data-dock="realestate">
+            <span class="kw-dock-icon" style="background: linear-gradient(145deg, #FB7185, #E11D48);">
+              <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v17"/><path d="M15 9h3.5A1.5 1.5 0 0 1 20 10.5V21"/><path d="M3 21h18"/><path d="M8 6.5h1.6M11.4 6.5h1.6M8 10.5h1.6M11.4 10.5h1.6M8 14.5h1.6M11.4 14.5h1.6"/></svg>
+            </span>
+            <span class="kw-dock-label">Real Estate</span>
+          </button>
+          <button class="kw-dock-item" data-dock="deals">
+            <span class="kw-dock-icon" style="background: linear-gradient(145deg, #FACC15, #CA8A04);">
+              <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 3.5H12a2 2 0 0 1 1.4.6l7 7a2 2 0 0 1 0 2.8l-5.7 5.7a2 2 0 0 1-2.8 0l-7-7A2 2 0 0 1 3.5 12z"/><circle cx="8.2" cy="8.2" r="1.5"/></svg>
+            </span>
+            <span class="kw-dock-label">Deals</span>
+          </button>
+          <button class="kw-dock-item" data-dock="chat">
+            <span class="kw-dock-icon" style="background: linear-gradient(145deg, #2DD4BF, #0D9488);">
+              <svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4.5h6.5A4.5 4.5 0 0 1 20 9c0 2.5-2 4.5-4.5 4.5H14l-3.4 3v-3H9A4.5 4.5 0 0 1 4.5 9C4.5 6.5 6.5 4.5 9 4.5z" fill="rgba(255,255,255,0.25)"/><circle cx="8.7" cy="9" r="0.6" fill="white"/><circle cx="12.2" cy="9" r="0.6" fill="white"/><circle cx="15.7" cy="9" r="0.6" fill="white"/></svg>
+            </span>
+            <span class="kw-dock-label">Chat / WhatsApp</span>
+          </button>
+          <button class="kw-dock-item" data-dock="shell">
+            <span class="kw-dock-icon" style="background: rgba(255, 255, 255, 0.38);"><svg viewBox="0 0 240 240" fill="none" aria-hidden="true"><polygon points="86,26 134,20 124,118 78,126" fill="#7DD3FC" fill-opacity="0.9" stroke="rgba(255,255,255,0.55)" stroke-width="5" stroke-linejoin="round"/><polygon points="142,22 206,62 180,126 130,112" fill="#C7D2FE" fill-opacity="0.9" stroke="rgba(255,255,255,0.55)" stroke-width="5" stroke-linejoin="round"/><polygon points="194,116 216,148 182,164" fill="#FCD34D" fill-opacity="0.95" stroke="rgba(255,255,255,0.55)" stroke-width="5" stroke-linejoin="round"/><polygon points="84,124 124,136 114,212 60,166" fill="#FBBF24" fill-opacity="0.9" stroke="rgba(255,255,255,0.55)" stroke-width="5" stroke-linejoin="round"/><polygon points="134,130 200,136 208,192 144,214" fill="#5EEAD4" fill-opacity="0.9" stroke="rgba(255,255,255,0.55)" stroke-width="5" stroke-linejoin="round"/></svg></span>
+            <span class="kw-dock-label">Kiosk Shell</span>
+          </button>
+        </nav>
+      </div>
+    </div>
+  </div>
+
+
+  <div id="biz-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="biz-name">
+    <div class="modal-glass biz-glass">
+      <button class="sheet-close" data-close-biz aria-label="Close">&times;</button>
+      <div class="biz-sheet-head">
+        <div class="biz-logo-lg" id="biz-logo-lg"></div>
+        <div>
+          <h3 id="biz-name">Business</h3>
+          <p id="biz-sub"></p>
+        </div>
+      </div>
+      <div class="biz-line" id="biz-address-wrap">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#7c8aa0" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+        <span id="biz-address"></span>
+      </div>
+      <div class="biz-hours" id="biz-hours-wrap">
+        <h4>Hours</h4>
+        <div id="biz-hours"></div>
+      </div>
+      <div class="biz-actions">
+        <button id="biz-call" class="sheet-btn primary">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          <span>Call</span>
+        </button>
+        <a id="biz-email" class="sheet-btn" href="#">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+          <span>Email</span>
+        </a>
+        <a id="biz-web" class="sheet-btn" href="#" target="_blank" rel="noopener noreferrer">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M11.5 3a17 17 0 0 0 0 18M12.5 3a17 17 0 0 1 0 18"/></svg>
+          <span>Website</span>
+        </a>
+        <a id="biz-dir" class="sheet-btn" href="#" target="_blank" rel="noopener noreferrer">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>
+          <span>Directions</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <div id="call-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="call-name">
+    <div class="modal-glass call-glass">
+      <button class="sheet-close" data-close-call aria-label="Close">&times;</button>
+      <h3 id="call-name">Business</h3>
+      <p class="call-sub">Tap a number to call</p>
+      <div id="call-list"></div>
+    </div>
+  </div>
+
+  <div id="app-frame-modal" class="frame-backdrop" role="dialog" aria-modal="true" aria-labelledby="frame-title">
+    <div class="frame-bar">
+      <span id="frame-title">KosherChat</span>
+      <button id="frame-close" class="frame-close">Close</button>
+    </div>
+    <iframe id="app-frame" title="KosherChat" src="about:blank"></iframe>
+  </div>
+
+  <div id="folder-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="folder-title">
+    <div class="modal-glass">
+      <div class="flex items-center justify-between gap-4 pb-3 border-b border-slate-900/10">
+        <div>
+          <h2 id="folder-title" class="text-xl font-bold text-slate-900 tracking-tight">All Apps</h2>
+          <p id="folder-sub" class="text-xs text-slate-500 mt-0.5">Tap any icon to preview or launch</p>
+        </div>
+        <button id="folder-close" class="w-9 h-9 rounded-full bg-slate-900/5 hover:bg-slate-900/10 flex items-center justify-center text-slate-600 transition" aria-label="Close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="search-wrap" class="mt-3 hidden">
+        <input id="app-search" type="text" placeholder="Search apps..." class="w-full px-4 py-2.5 rounded-2xl bg-white/70 border border-white/90 text-sm text-slate-800 placeholder-slate-400 outline-none focus:ring-2 focus:ring-blue-400/50" />
+      </div>
+      <div id="folder-grid" class="modal-grid"></div>
+    </div>
+  </div>
+
+  <div id="launch-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="launch-name">
+    <div class="modal-glass max-w-sm text-center">
+      <div id="launch-icon-wrap" class="mx-auto w-20 h-20 rounded-[24px] flex items-center justify-center shadow-xl border border-white/80"></div>
+      <h3 id="launch-name" class="mt-4 text-xl font-bold text-slate-900 tracking-tight">App Name</h3>
+      <p id="launch-url" class="mt-1 text-xs font-mono text-slate-500 break-all">https://...</p>
+      <div class="mt-6 flex items-center justify-center gap-3">
+        <button id="launch-cancel" class="flex-1 py-2.5 rounded-2xl bg-slate-900/5 hover:bg-slate-900/10 text-sm font-semibold text-slate-700 transition">Close</button>
+        <a id="launch-go" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-sm font-semibold text-white shadow-lg transition">Open Link</a>
+      </div>
+    </div>
+  </div>
+  <script>
+    const APPS_CONFIG = [
+      {
+        id: 'kosher-whatsapp',
+        name: 'Kosher WhatsApp',
+        url: 'https://webflowal.github.io/kosher-web-new-version-3/kosherchat-preview.html',
+        page: 1,
+        featured: true,
+        badge: '1',
+        categories: ['all', 'custom'],
+        gradient: 'linear-gradient(145deg, #25D366, #128C7E)',
+        icon: `<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>`
+      },
+      {
+        id: 'kosherweb',
+        name: 'KosherWeb Portal',
+        url: 'https://kosherweb.app/',
+        page: 1,
+        categories: ['all', 'custom'],
+        gradient: 'linear-gradient(145deg, #2563EB, #4F46E5)',
+        icon: `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M11.5 3a17 17 0 0 0 0 18M12.5 3a17 17 0 0 1 0 18"/></svg>`
+      },
+      {
+        id: 'messages',
+        name: 'Messages',
+        url: 'https://messages.google.com/',
+        page: 1,
+        categories: ['all', 'custom'],
+        gradient: 'linear-gradient(145deg, #34D399, #059669)',
+        icon: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`
+      },
+      {
+        id: 'browser',
+        name: 'Browser',
+        url: 'https://www.google.com/',
+        page: 1,
+        categories: ['all', 'google'],
+        gradient: 'linear-gradient(145deg, #38BDF8, #2563EB)',
+        icon: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`
+      },
+      {
+        id: 'notes',
+        name: 'Notes',
+        url: 'https://keep.google.com/',
+        page: 1,
+        categories: ['all', 'custom'],
+        gradient: 'linear-gradient(145deg, #FBBF24, #D97706)',
+        icon: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>`
+      },
+      {
+        id: 'calendar',
+        name: 'Calendar',
+        url: 'https://calendar.google.com/',
+        page: 1,
+        categories: ['all', 'google'],
+        gradient: 'linear-gradient(145deg, #EF4444, #DC2626)',
+        icon: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`
+      },
+      {
+        id: 'settings',
+        name: 'Settings',
+        url: 'https://kosherweb.app/settings',
+        page: 1,
+        categories: ['all', 'custom'],
+        gradient: 'linear-gradient(145deg, #64748B, #334155)',
+        icon: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`
+      },
+      {
+        id: 'calculator',
+        name: 'Calculator',
+        url: 'https://www.google.com/search?q=calculator',
+        page: 1,
+        categories: ['all', 'custom'],
+        gradient: 'linear-gradient(145deg, #FB923C, #EA580C)',
+        icon: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="11" x2="8.01" y2="11"/><line x1="12" y1="11" x2="12.01" y2="11"/><line x1="16" y1="11" x2="16.01" y2="11"/><line x1="8" y1="15" x2="8.01" y2="15"/><line x1="12" y1="15" x2="12.01" y2="15"/><line x1="16" y1="15" x2="16.01" y2="15"/></svg>`
+      },
+      {
+        id: 'gmail',
+        name: 'Gmail',
+        url: 'https://mail.google.com/',
+        page: 2,
+        categories: ['all', 'google'],
+        gradient: 'linear-gradient(145deg, #F43F5E, #E11D48)',
+        icon: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>`
+      },
+      {
+        id: 'maps',
+        name: 'Google Maps',
+        url: 'https://maps.google.com/',
+        page: 2,
+        categories: ['all', 'google'],
+        gradient: 'linear-gradient(145deg, #10B981, #047857)',
+        icon: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`
+      },
+      {
+        id: 'drive',
+        name: 'Google Drive',
+        url: 'https://drive.google.com/',
+        page: 2,
+        categories: ['all', 'google'],
+        gradient: 'linear-gradient(145deg, #0EA5E9, #2563EB)',
+        icon: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 14H4L12 3z"/><path d="M4 17l4 4h8l4-4"/></svg>`
+      },
+      {
+        id: 'docs',
+        name: 'Google Docs',
+        url: 'https://docs.google.com/',
+        page: 2,
+        categories: ['all', 'google'],
+        gradient: 'linear-gradient(145deg, #3B82F6, #1D4ED8)',
+        icon: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/><line x1="8" y1="9" x2="10" y2="9"/></svg>`
+      },
+      {
+        id: 'gcal',
+        name: 'Google Calendar',
+        url: 'https://calendar.google.com/',
+        page: 2,
+        categories: ['all', 'google'],
+        gradient: 'linear-gradient(145deg, #6366F1, #4338CA)',
+        icon: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`
+      },
+      {
+        id: 'weather',
+        name: 'Weather',
+        url: 'https://weather.com/',
+        page: 2,
+        categories: ['all'],
+        gradient: 'linear-gradient(145deg, #38BDF8, #0284C7)',
+        icon: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>`
+      },
+      {
+        id: 'files',
+        name: 'Files',
+        url: 'https://drive.google.com/',
+        page: 2,
+        categories: ['all', 'custom'],
+        gradient: 'linear-gradient(145deg, #8B5CF6, #6D28D9)',
+        icon: `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`
+      }
+    ];
+
+    function tickClock() {
+      const now = new Date();
+      const timeParts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(now);
+      let h = parseInt(timeParts.find(p => p.type === 'hour').value, 10) % 12;
+      if (h === 0) h = 12;
+      const m = timeParts.find(p => p.type === 'minute').value;
+      const fullDate = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long', month: 'long', day: 'numeric' }).format(now);
+      const shortDay = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' }).format(now).toUpperCase();
+      const dayNum = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', day: 'numeric' }).format(now);
+
+      const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      setText('lock-hour', h);
+      setText('lock-minute', m);
+      setText('lock-date', fullDate);
+      setText('mini-time', `${h}:${m}`);
+      setText('mini-date', fullDate);
+      setText('dock-cal-weekday', shortDay);
+      setText('dock-cal-day', dayNum);
+    }
+
+    const lockScreen = document.getElementById('lock-screen');
+    const homeScreen = document.getElementById('home-screen');
+    const shellEl = document.getElementById('kiosk-shell');
+    const lockHero = lockScreen.querySelector('.lock-hero');
+    const pinwheelEl = document.getElementById('lock-pinwheel');
+    let isLocked = true;
+    let lockDragStart = null;
+
+    function clearDragFollow() {
+      shellEl.classList.remove('dragging');
+      lockScreen.style.transform = '';
+      lockHero.style.transform = '';
+      lockHero.style.opacity = '';
+      homeScreen.style.transform = '';
+      homeScreen.style.opacity = '';
+      if (pinwheelEl) { pinwheelEl.style.transform = ''; pinwheelEl.style.opacity = ''; }
+    }
+
+    function unlockKiosk() {
+      if (!isLocked) return;
+      isLocked = false;
+      clearDragFollow();
+      shellEl.classList.add('unlocking');
+      lockScreen.classList.add('unlocked');
+      homeScreen.classList.add('visible');
+    }
+
+    function lockKiosk() {
+      isLocked = true;
+      closeFolderModal();
+      closeLaunchModal();
+      closeBizModal();
+      closeCallModal();
+      closeAppFrame();
+      clearDragFollow();
+      shellEl.classList.remove('unlocking');
+      homeScreen.classList.remove('visible');
+      lockScreen.classList.remove('unlocked');
+    }
+
+    lockScreen.addEventListener('pointerdown', (e) => {
+      lockDragStart = { x: e.clientX, y: e.clientY };
+      if (isLocked) shellEl.classList.add('dragging');
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!isLocked || !lockDragStart) return;
+      const dx = e.clientX - lockDragStart.x;
+      const dy = e.clientY - lockDragStart.y;
+      if (dy < 0) {
+        // Live 1:1 follow: the lock layer rides the pointer upward, the hero
+        // parallaxes slightly ahead, and the home screen pre-rises underneath.
+        const travel = Math.max(-240, dy);
+        const p = Math.min(1, -travel / 180);
+        lockScreen.style.transform = `translate3d(0, ${travel}px, 0)`;
+        lockHero.style.transform = `translate3d(0, ${travel * 0.22}px, 0)`;
+        lockHero.style.opacity = String(1 - p * 0.55);
+        if (pinwheelEl) {
+          pinwheelEl.style.transform = `translate3d(0, ${travel * 0.35}px, 0)`;
+          pinwheelEl.style.opacity = String(1 - p * 0.6);
+        }
+        homeScreen.style.opacity = String(p * 0.95);
+        homeScreen.style.transform = `translate3d(0, ${26 * (1 - p)}px, 0) scale(${0.96 + 0.04 * p})`;
+      }
+      if (Math.hypot(dx, dy) >= 40) {
+        lockDragStart = null;
+        unlockKiosk();
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      const wasDragging = !!lockDragStart;
+      lockDragStart = null;
+      if (isLocked && wasDragging) clearDragFollow();
+    });
+    lockScreen.addEventListener('wheel', (e) => {
+      if (Math.abs(e.deltaX) > 12 || Math.abs(e.deltaY) > 12) unlockKiosk();
+    }, { passive: true });
+    lockScreen.addEventListener('click', unlockKiosk);
+    document.getElementById('btn-lock').addEventListener('click', lockKiosk);
+
+    const BIZ_DATA = [{"n":"A&B Fish - Monsey","c":"Grocery & Food","t":"Monsey","logo":"https://kosherweb.app/assets/directory/ab-fish.png","phone":"(845) 425-3990","tel":"+18454253990","email":null,"website":"https://anbgefiltefish.com","address":"84 NY-59, Ramapo, NY, 10952","hours":["Sunday: 11:00 AM - 2:30 PM","Monday: 9:00 AM - 6:00 PM","Tuesday: 9:00 AM - 6:00 PM","Wednesday: 8:30 AM - 7:00 PM","Thursday: 9:00 AM - 7:30 PM","Friday: 8:30 AM - 1:00 PM"],"locs":[{"label":"Monsey","phone":"(845) 425-3990","tel":"+18454253990","address":"84 NY-59, Ramapo, NY, 10952"}]},{"n":"A&M Judaica and Gifts","c":"Judaica & Sefarim","t":null,"logo":"https://kosherweb.app/assets/directory/logos/002.jpg","phone":"(845) 354-5779","tel":"+18453545779","email":null,"website":"http://www.amjudaicaandgifts.com/","address":"143 NY-59 #6B, Hillburn, NY, 10931","hours":["Monday: 9:00 AM - 5:00 PM","Tuesday: 9:00 AM - 5:00 PM","Wednesday: 9:00 AM - 5:00 PM","Thursday: 9:00 AM - 5:00 PM","Friday: 9:00 AM - 12:00 PM"],"locs":[{"label":"Hillburn","phone":"(845) 354-5779","tel":"+18453545779","address":"143 NY-59 #6B, Hillburn, NY, 10931"}]},{"n":"AccuInfoList","c":"Other","t":null,"logo":"https://kosherweb.app/assets/directory/logos/003.svg","phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Adler's Insurance","c":"Insurance","t":"Spring Valley","logo":"https://kosherweb.app/assets/directory/logos/004.png","phone":"(845) 356-5656","tel":"+18453565656","email":null,"website":"http://adlersinsurance.com/","address":"86 RT-59, Spring Valley, NY, 10977-5214","hours":["Monday: 9:00 AM - 5:00 PM","Tuesday: 9:00 AM - 5:00 PM","Wednesday: 9:00 AM - 5:00 PM","Thursday: 9:00 AM - 5:00 PM","Friday: 9:00 AM - 12:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 356-5656","tel":"+18453565656","address":"86 RT-59, Spring Valley, NY, 10977-5214"}]},{"n":"All-ways","c":"Business Services","t":"Elizabeth","logo":"https://kosherweb.app/assets/directory/logos/005.webp","phone":"(908) 353-4000","tel":"+19083534000","email":null,"website":"https://shipallways.com/","address":"701 Newark Ave, Elizabeth, NJ, 07208-3550","hours":["Monday: 9:00 AM - 5:30 PM","Tuesday: 9:00 AM - 5:30 PM","Wednesday: 9:00 AM - 5:30 PM","Thursday: 9:00 AM - 5:30 PM","Friday: 9:00 AM - 4:00 PM"],"locs":[{"label":"Elizabeth","phone":"(908) 353-4000","tel":"+19083534000","address":"701 Newark Ave, Elizabeth, NJ, 07208-3550"}]},{"n":"Amigo","c":"Other","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"AMP partitions","c":"Furniture","t":null,"logo":"https://kosherweb.app/assets/directory/logos/007.png","phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Apstone","c":"Kitchens & Cabinetry","t":null,"logo":"https://kosherweb.app/assets/directory/logos/008.webp","phone":"(845) 371-9700","tel":"+18453719700","email":null,"website":"https://www.apstone.com/","address":"389 NY-59, Ramapo, NY, 10977","hours":["Sunday: 11:30 AM - 6:30 PM","Monday: 11:30 AM - 6:30 PM","Tuesday: 11:30 AM - 6:30 PM","Wednesday: 11:30 AM - 9:00 PM","Thursday: 11:30 AM - 6:30 PM"],"locs":[{"label":"Ramapo","phone":"(845) 371-9700","tel":"+18453719700","address":"389 NY-59, Ramapo, NY, 10977"},{"label":"Kiryas Joel","phone":"(845) 781-7772","tel":"+18457817772","address":"51 Forest Rd Ste 311, Kiryas Joel, NY 10950"},{"label":"Brooklyn","phone":"(718) 237-3600","tel":"+17182373600","address":"774-A Bedford Ave, New York, NY 11205"}]},{"n":"Arcwood Hardwood Flooring","c":"Flooring & Tile","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Artistic Tile Installation","c":"Flooring & Tile","t":"Monsey","logo":null,"phone":"(845) 250-8453","tel":"+18452508453","email":null,"website":null,"address":"191 NY-59, Ramapo, NY, 10952","hours":["Monday: 6:30 AM - 5:30 PM","Tuesday: 6:30 AM - 5:30 PM","Wednesday: 6:30 AM - 5:30 PM","Thursday: 6:30 AM - 5:30 PM","Friday: 6:30 AM - 12:00 PM"],"locs":[{"label":"Monsey","phone":"(845) 250-8453","tel":"+18452508453","address":"191 NY-59, Ramapo, NY, 10952"}]},{"n":"Aryeh Braun","c":"Real Estate","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Astar Home Capital","c":"Financial Services","t":"Monroe","logo":"https://kosherweb.app/assets/directory/logos/012.svg","phone":"(888) 278-2711","tel":"+18882782711","email":null,"website":"https://astarhomecapital.com/","address":"48 Bakertown Rd Suite #307, Kiryas Joel, NY, 10950","hours":["Monday: 9:00 AM - 6:00 PM","Tuesday: 9:00 AM - 6:00 PM","Wednesday: 9:00 AM - 6:00 PM","Thursday: 9:00 AM - 6:00 PM","Friday: 9:00 AM - 12:00 PM"],"locs":[{"label":"Monroe","phone":"(888) 278-2711","tel":"+18882782711","address":"48 Bakertown Rd Suite #307, Kiryas Joel, NY, 10950"}]},{"n":"Automatic","c":"Auto Sales & Service","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Avrumy's Security","c":"Security & Fire Safety","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-014.svg","phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Badatz Skver – Kashrus (NSKC)","c":"Other","t":"New Square","logo":"https://kosherweb.app/assets/directory/logos/r2-015.png","phone":"(845) 354-5120","tel":"+18453545120","email":null,"website":"http://www.kashrut.com","address":"8 Truman Ave Apartment 2, New Square, NY","hours":["Monday: 9:00 AM - 6:00 PM","Tuesday: 9:00 AM - 6:00 PM","Wednesday: 9:00 AM - 6:00 PM","Thursday: 9:00 AM - 6:00 PM","Friday: 9:00 AM - 6:00 PM"],"locs":[{"label":"New Square","phone":"(845) 354-5120","tel":"+18453545120","address":"8 Truman Ave Apartment 2, New Square, NY"}]},{"n":"Beigel's","c":"Grocery & Food","t":null,"logo":"https://kosherweb.app/assets/directory/logos/016.svg","phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Bergen Management","c":"Real Estate","t":null,"logo":"https://kosherweb.app/assets/directory/logos/017.png","phone":null,"tel":null,"email":null,"website":"https://bergenmanage.com","address":null,"hours":[],"locs":[]},{"n":"Best Choice Drywall & Painting","c":"Construction","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"BH Landscaping","c":"Landscaping","t":"Monsey","logo":"https://kosherweb.app/assets/directory/logos/019.png","phone":"(845) 354-5296","tel":"+18453545296","email":null,"website":"http://www.bhlawn.com/","address":"830 N Main St, Spring Valley, NY, 10977","hours":["Monday: 9:00 AM - 6:00 PM","Tuesday: 9:00 AM - 6:00 PM","Wednesday: 9:00 AM - 6:00 PM","Thursday: 9:00 AM - 6:00 PM","Friday: 9:00 AM - 1:00 PM"],"locs":[{"label":"Monsey","phone":"(845) 354-5296","tel":"+18453545296","address":"830 N Main St, Spring Valley, NY, 10977"}]},{"n":"BK Custom Woodworks","c":"Kitchens & Cabinetry","t":null,"logo":null,"phone":"(845) 400-4800","tel":"+18454004800","email":null,"website":"http://bkcustomwoodworks.com/","address":"1063 Maggies Way, Waterbury, VT","hours":[],"locs":[{"label":"Waterbury","phone":"(845) 400-4800","tel":"+18454004800","address":"1063 Maggies Way, Waterbury, VT"}]},{"n":"Blaze Foam & Insulation LLC","c":"Construction","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-021.png","phone":null,"tel":null,"email":null,"website":"https://blazefoamins.com","address":null,"hours":[],"locs":[]},{"n":"Blueline","c":"Other","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"BlueShift","c":"Cleaning Services","t":null,"logo":"https://kosherweb.app/assets/directory/logos/023.svg","phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Brainstorm","c":"Marketing & Media","t":null,"logo":null,"phone":"(845) 444-5095","tel":"+18454445095","email":"info@thebrainstorm.net","website":null,"address":null,"hours":[],"locs":[]},{"n":"Brandsmart","c":"Printing & Design","t":null,"logo":"https://kosherweb.app/assets/directory/logos/025.svg","phone":"(845) 445-6944","tel":"+18454456944","email":null,"website":"http://www.brandsmart.co/","address":"58 Reagan Rd, New Square, NY","hours":["Monday: 9:30 AM - 5:00 PM"],"locs":[{"label":"New Square","phone":"(845) 445-6944","tel":"+18454456944","address":"58 Reagan Rd, New Square, NY"}]},{"n":"Braun Plumbing & Heating","c":"Plumbing","t":"Spring Valley","logo":null,"phone":"(845) 354-6399","tel":"+18453546399","email":null,"website":null,"address":"14 Taft Ln, New Square, NY, 10977","hours":["Monday: 9:00 AM - 5:00 PM","Tuesday: 9:00 AM - 5:00 PM","Wednesday: 9:00 AM - 5:00 PM","Thursday: 9:00 AM - 5:00 PM","Friday: 9:00 AM - 1:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 354-6399","tel":"+18453546399","address":"14 Taft Ln, New Square, NY, 10977"}]},{"n":"Brooklyn Deck and Patio","c":"Home Improvement","t":"Brooklyn","logo":"https://kosherweb.app/assets/directory/logos/027.png","phone":"(347) 212-0637","tel":"+13472120637","email":null,"website":"https://brooklyndeckandpatio.com/","address":"266 Broadway Ste 504, New York, NY, 11211","hours":["Sunday: 8:00 AM - 10:00 PM","Monday: 8:00 AM - 10:00 PM","Tuesday: 8:00 AM - 10:00 PM","Wednesday: 8:00 AM - 10:00 PM","Thursday: 8:00 AM - 10:00 PM","Friday: 8:00 AM - 7:00 PM"],"locs":[{"label":"Brooklyn","phone":"(347) 212-0637","tel":"+13472120637","address":"266 Broadway Ste 504, New York, NY, 11211"}]},{"n":"BSD Transport Inc.","c":"Transportation & Logistics","t":"Montreal","logo":"https://kosherweb.app/assets/directory/logos/r2-028.jpg","phone":"(514) 418-2933","tel":"+15144182933","email":null,"website":"https://bsdtransport.ca","address":"6163 Durocher, Montreal, QC, H2V 3Y7","hours":[],"locs":[{"label":"Montreal","phone":"(514) 418-2933","tel":"+15144182933","address":"6163 Durocher, Montreal, QC, H2V 3Y7"}]},{"n":"Cabo Kitchen & Bath","c":"Kitchens & Cabinetry","t":"New Square","logo":null,"phone":"(845) 459-2226","tel":"+18454592226","email":"sales@cabokitchens.pro","website":null,"address":"12 Jackson Ave, New Square, NY, 10977","hours":[],"locs":[{"label":"New Square","phone":"(845) 459-2226","tel":"+18454592226","address":"12 Jackson Ave, New Square, NY, 10977"}]},{"n":"Capital Roofing & Siding","c":"Construction","t":null,"logo":"https://kosherweb.app/assets/directory/logos/030.svg","phone":"(845) 354-3034","tel":"+18453543034","email":null,"website":"http://capitalroofingweb.com/","address":"51 Reagan Rd, Spring Valley, NY, 10977-1983","hours":["Monday: 9:00 AM - 6:00 PM","Tuesday: 9:00 AM - 6:00 PM","Wednesday: 9:00 AM - 6:00 PM","Thursday: 9:00 AM - 6:00 PM","Friday: 9:00 AM - 12:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 354-3034","tel":"+18453543034","address":"51 Reagan Rd, Spring Valley, NY, 10977-1983"}]},{"n":"Cleeco","c":"Construction","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-031.png","phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Clevrock Design","c":"Architecture & Engineering","t":"Spring Valley","logo":null,"phone":"(845) 286-2018","tel":"+18452862018","email":null,"website":"https://instagram.com/clevrock_design?igshid=dnI2YzQ5OGN0dTB6","address":"156 NY-59, Airmont, NY","hours":["Monday: 8:30 AM - 6:30 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 286-2018","tel":"+18452862018","address":"156 NY-59, Airmont, NY"}]},{"n":"Clover Consulting","c":"Accounting / CPA","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-033.jpg","phone":"(845) 533-6700","tel":"+18455336700","email":null,"website":"https://clovercanhelp.com","address":"67 NY-59 Ste 309, Spring Valley, NY, 10977","hours":["Monday: 9:00 AM - 5:00 PM","Tuesday: 9:00 AM - 5:00 PM","Wednesday: 9:00 AM - 5:00 PM","Thursday: 9:00 AM - 5:00 PM","Friday: 9:00 AM - 1:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 533-6700","tel":"+18455336700","address":"67 NY-59 Ste 309, Spring Valley, NY, 10977"}]},{"n":"Codomating","c":"Computer & IT","t":null,"logo":"https://kosherweb.app/assets/directory/logos/034.png","phone":null,"tel":null,"email":null,"website":"https://codomating.com","address":null,"hours":[],"locs":[]},{"n":"Comfort Auto","c":"Auto Sales & Service","t":"Spring Valley","logo":"https://kosherweb.app/assets/directory/logos/r3-035-comfort-auto.png","phone":"(845) 694-8255","tel":"+18456948255","email":null,"website":"http://www.comfortautoinc.com/","address":"15 Perlman Dr #107, Spring Valley, NY, 10977","hours":["Monday: 9:00 AM - 7:00 PM","Tuesday: 9:00 AM - 7:00 PM","Wednesday: 9:00 AM - 7:00 PM","Thursday: 9:00 AM - 7:00 PM","Friday: 9:00 AM - 1:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 694-8255","tel":"+18456948255","address":"15 Perlman Dr #107, Spring Valley, NY, 10977"}]},{"n":"Complete Equipment","c":"Business Services","t":null,"logo":null,"phone":"(844) 547-7368","tel":"+18445477368","email":null,"website":"https://completeequipment.com","address":"1360 Ocean Ave, Lakewood, NJ, 08701","hours":["Monday: 7:00 AM - 5:00 PM","Tuesday: 7:00 AM - 5:00 PM","Wednesday: 7:00 AM - 5:00 PM","Thursday: 7:00 AM - 5:00 PM","Friday: 7:00 AM - 4:00 PM"],"locs":[{"label":"Lakewood","phone":"(844) 547-7368","tel":"+18445477368","address":"1360 Ocean Ave, Lakewood, NJ, 08701"}]},{"n":"Credible","c":"Financial Services","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Culinary Depot","c":"Electronics & Repair","t":null,"logo":null,"phone":"(888) 981-8162","tel":"+18889818162","email":null,"website":"https://www.culinarydepotinc.com/","address":"500 Oberlin Ave S, Lakewood, NJ, 08701","hours":["Sunday: 10:00 AM - 5:00 PM","Monday: 9:00 AM - 7:00 PM","Tuesday: 9:00 AM - 7:00 PM","Wednesday: 9:00 AM - 7:00 PM","Thursday: 9:00 AM - 7:00 PM","Friday: 9:00 AM - 2:00 PM"],"locs":[{"label":"Lakewood","phone":"(888) 981-8162","tel":"+18889818162","address":"500 Oberlin Ave S, Lakewood, NJ, 08701"},{"label":"Spring Valley","phone":"(888) 845-8200","tel":"+18888458200","address":"67 Route 59, Spring Valley, NY 10977-5250"}]},{"n":"Cyberconvoy","c":"Security & Fire Safety","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":"https://cyberconvoy.com","address":null,"hours":[],"locs":[]},{"n":"D&D Electric Service Corp.","c":"Electrician","t":"Spring Valley","logo":null,"phone":"(845) 354-6684","tel":"+18453546684","email":null,"website":null,"address":"9 Taft Ln, New Square, NY","hours":["Sunday: 10:00 AM - 8:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 354-6684","tel":"+18453546684","address":"9 Taft Ln, New Square, NY"}]},{"n":"Devash Farms","c":"Grocery & Food","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-041.webp","phone":"(845) 426-3000","tel":"+18454263000","email":null,"website":"https://www.devashfarms.com/","address":"12 Mill Rd, Readington Twp, NJ, 08889","hours":["Monday: 9:00 AM - 5:00 PM","Tuesday: 9:00 AM - 5:00 PM","Wednesday: 9:00 AM - 5:00 PM","Thursday: 9:00 AM - 5:00 PM","Friday: 9:00 AM - 1:00 PM"],"locs":[{"label":"Readington Twp","phone":"(845) 426-3000","tel":"+18454263000","address":"12 Mill Rd, Readington Twp, NJ, 08889"}]},{"n":"Di Woch","c":"Marketing & Media","t":null,"logo":"https://kosherweb.app/assets/directory/logos/042.png","phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Diggs Lighting","c":"Furniture","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-043.jpg","phone":"(845) 659-6021","tel":"+18456596021","email":null,"website":"https://diggslighting.com/","address":"180 Franklin Tpke, Mahwah, NJ, 07430","hours":["Monday: 9:00 AM - 5:00 PM","Tuesday: 9:00 AM - 5:00 PM","Wednesday: 9:00 AM - 5:00 PM","Thursday: 9:00 AM - 5:00 PM","Friday: 9:00 AM - 1:00 PM"],"locs":[{"label":"Mahwah","phone":"(845) 659-6021","tel":"+18456596021","address":"180 Franklin Tpke, Mahwah, NJ, 07430"},{"label":"Monsey","phone":"(845) 659-6021","tel":"+18456596021","address":"21 Robert Pitt Dr Suite 205, Monsey, NY, 10952"}]},{"n":"Document Solutions Unlimited","c":"Printing & Design","t":"Spring Valley","logo":"https://kosherweb.app/assets/directory/logos/044.webp","phone":"(845) 425-5255","tel":"+18454255255","email":null,"website":"http://docsolunlimited.com/","address":"74 NY-59, Spring Valley, NY, 10977","hours":["Monday: 9:00 AM - 6:00 PM","Tuesday: 9:00 AM - 6:00 PM","Wednesday: 9:00 AM - 6:00 PM","Thursday: 9:00 AM - 6:00 PM","Friday: 9:00 AM - 1:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 425-5255","tel":"+18454255255","address":"74 NY-59, Spring Valley, NY, 10977"}]},{"n":"Dousefire Sprinkler Systems","c":"Security & Fire Safety","t":"Spring Valley","logo":"https://kosherweb.app/assets/directory/logos/045.png","phone":"(845) 352-3601","tel":"+18453523601","email":null,"website":"https://www.dousefire.co/","address":"35 Commerce St, Spring Valley, NY, 10977","hours":["Monday: 9:00 AM - 5:00 PM","Tuesday: 9:00 AM - 5:00 PM","Wednesday: 9:00 AM - 5:00 PM","Thursday: 9:00 AM - 5:00 PM","Friday: 9:00 AM - 12:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 352-3601","tel":"+18453523601","address":"35 Commerce St, Spring Valley, NY, 10977"}]},{"n":"Draino","c":"Plumbing","t":"Spring Valley","logo":"https://kosherweb.app/assets/directory/logos/046.svg","phone":"(845) 879-1500","tel":"+18458791500","email":null,"website":"https://www.draino24.com/","address":"7 Adams Ln, New Square, NY","hours":["Sunday: 12:00 AM - 12:00 AM"],"locs":[{"label":"Spring Valley","phone":"(845) 879-1500","tel":"+18458791500","address":"7 Adams Ln, New Square, NY"}]},{"n":"Dramedy Branding (Pinny Glick)","c":"Marketing & Media","t":null,"logo":null,"phone":null,"tel":null,"email":"meetpinny@gmail.com (shown on booth sign)","website":null,"address":null,"hours":[],"locs":[]},{"n":"Eagle Adjusters","c":"Insurance","t":"Spring Valley","logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":"106 Washington Ave, Spring Valley, NY, 10977","hours":[],"locs":[{"label":"Spring Valley","phone":null,"tel":null,"address":"106 Washington Ave, Spring Valley, NY, 10977"}]},{"n":"Eastern Union","c":"Financial Services","t":"Brooklyn","logo":"https://kosherweb.app/assets/directory/logos/049.png","phone":"(718) 567-8400","tel":"+17185678400","email":null,"website":"https://easternunion.com/","address":"3839 Flatlands Ave, Brooklyn, NY, 11234-3533","hours":["Monday: 9:00 AM - 6:00 PM","Tuesday: 9:00 AM - 6:00 PM","Wednesday: 9:00 AM - 6:00 PM","Thursday: 9:00 AM - 6:00 PM","Friday: 9:00 AM - 1:30 PM"],"locs":[{"label":"Brooklyn","phone":"(718) 567-8400","tel":"+17185678400","address":"3839 Flatlands Ave, Brooklyn, NY, 11234-3533"},{"label":"Howell","phone":"(732) 301-3900","tel":"+17323013900","address":"41 Kent Road, Suite 206, Howell, NJ, 07731"},{"label":"Chestnut Ridge","phone":"(718) 567-8400","tel":"+17185678400","address":"747 Chestnut Ridge Rd, Chestnut Ridge, NY, 10977"}]},{"n":"ElectricAll","c":"Electrician","t":"Monsey","logo":null,"phone":"(845) 425-6644","tel":"+18454256644","email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Elewitz & Co.","c":"Accounting / CPA","t":"Brooklyn","logo":null,"phone":"(718) 675-6174","tel":"+17186756174","email":null,"website":null,"address":"5314 16th Ave, Suite 262, Brooklyn, NY, 11204","hours":[],"locs":[{"label":"Brooklyn","phone":"(718) 675-6174","tel":"+17186756174","address":"5314 16th Ave, Suite 262, Brooklyn, NY, 11204"}]},{"n":"EnerCode Solutions Inc.","c":"Architecture & Engineering","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-052.svg","phone":"(877) 556-1111","tel":"+18775561111","email":null,"website":"http://www.enercode.us/","address":"70 Reagan Rd, Spring Valley, NY","hours":["Sunday: 10:30 AM - 5:00 PM"],"locs":[{"label":"Spring Valley","phone":"(877) 556-1111","tel":"+18775561111","address":"70 Reagan Rd, Spring Valley, NY"}]},{"n":"Enforce Electric","c":"Electrician","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Epic Electric Inc","c":"Electrician","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Estate Realty Management","c":"Real Estate","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-055.png","phone":null,"tel":null,"email":null,"website":"https://estaterm.com","address":null,"hours":[],"locs":[]},{"n":"EZ Wiring","c":"Electrician","t":"Nanuet","logo":"https://kosherweb.app/assets/directory/logos/056.png","phone":"(845) 777-9911","tel":"+18457779911","email":null,"website":"https://www.ezwiring.net/","address":"168 Main St, Clarkstown, NY, 10954","hours":["Monday: 9:00 AM - 5:00 PM","Tuesday: 9:00 AM - 5:00 PM","Wednesday: 9:00 AM - 5:00 PM","Thursday: 9:00 AM - 5:00 PM","Friday: 9:00 AM - 12:00 PM"],"locs":[{"label":"Nanuet","phone":"(845) 777-9911","tel":"+18457779911","address":"168 Main St, Clarkstown, NY, 10954"}]},{"n":"Fast Forward Permits","c":"Architecture & Engineering","t":"Suffern","logo":null,"phone":"(845) 533-4473","tel":"+18455334473","email":null,"website":"https://www.fastforwardpermit.com/","address":"156 NY-59 b4, Airmont, NY","hours":["Monday: 9:30 AM - 6:00 PM","Tuesday: 9:30 AM - 6:00 PM","Wednesday: 9:30 AM - 6:00 PM","Thursday: 9:30 AM - 6:00 PM","Friday: 9:30 AM - 1:00 PM"],"locs":[{"label":"Suffern","phone":"(845) 533-4473","tel":"+18455334473","address":"156 NY-59 b4, Airmont, NY"}]},{"n":"First Fire Sprinklers","c":"Security & Fire Safety","t":"Spring Valley","logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"First Loans","c":"Financial Services","t":null,"logo":"https://kosherweb.app/assets/directory/logos/059.png","phone":"(201) 649-8111","tel":"+12016498111","email":null,"website":"https://www.firstloanscapital.com/","address":"1109 McDonald Ave, New York, NY","hours":["Monday: 9:00 AM - 6:00 PM"],"locs":[{"label":"New York","phone":"(201) 649-8111","tel":"+12016498111","address":"1109 McDonald Ave, New York, NY"}]},{"n":"Five Star Pools","c":"Home Improvement","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r3-060-five-star-pools.png","phone":"(845) 459-5514","tel":"+18454595514","email":null,"website":null,"address":"382 NY-59 Ste 334, Airmont, NY","hours":["Monday: 9:00 AM - 5:00 PM"],"locs":[{"label":"Airmont","phone":"(845) 459-5514","tel":"+18454595514","address":"382 NY-59 Ste 334, Airmont, NY"}]},{"n":"Flex Plumbing","c":"Plumbing","t":"Spring Valley","logo":null,"phone":"(845) 213-3539","tel":"+18452133539","email":null,"website":null,"address":"873 NY-45 Ste 105 B-6, New Hempstead, NY","hours":["Monday: 8:30 AM - 6:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 213-3539","tel":"+18452133539","address":"873 NY-45 Ste 105 B-6, New Hempstead, NY"}]},{"n":"Flowmark Plumbing Supply","c":"Plumbing","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-062.png","phone":"(845) 244-4999","tel":"+18452444999","email":null,"website":"http://flowmarksupply.com/","address":"382 NY-59 Ste 336, Airmont, NY","hours":["Monday: 8:00 AM - 6:00 PM"],"locs":[{"label":"Airmont","phone":"(845) 244-4999","tel":"+18452444999","address":"382 NY-59 Ste 336, Airmont, NY"},{"label":"Clarkstown (Valley Cottage)","phone":"(845) 244-4999","tel":"+18452444999","address":"630 Corporate Way, Clarkstown, NY, 10989"}]},{"n":"FluenTalk","c":"Tutoring & Education","t":null,"logo":"https://kosherweb.app/assets/directory/logos/063.png","phone":null,"tel":null,"email":null,"website":"https://myfluentalk.com","address":null,"hours":[],"locs":[]},{"n":"FM Home Loans","c":"Financial Services","t":"Brooklyn","logo":"https://kosherweb.app/assets/directory/logos/064.png","phone":"(718) 377-7900","tel":"+17183777900","email":null,"website":"https://www.fmm.com/","address":"2329 Nostrand Ave, Brooklyn, NY","hours":["Monday: 9:00 AM - 5:00 PM"],"locs":[{"label":"Brooklyn","phone":"(718) 377-7900","tel":"+17183777900","address":"2329 Nostrand Ave, Brooklyn, NY"},{"label":"Brooklyn (Williamsburg)","phone":"(718) 732-0300","tel":"+17187320300","address":"190 N 10th St, Brooklyn, NY, 11211"},{"label":"New City","phone":"(845) 354-9700","tel":"+18453549700","address":"56 New City-Congers Rd, New City, NY"}]},{"n":"Forward (Commercial Coverage)","c":"Insurance","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-065.svg","phone":"(845) 525-5000","tel":"+18455255000","email":null,"website":"https://forwardcoverage.com/contact","address":"25 Allik Way Ste 101 PMB 547, New Square, NY","hours":[],"locs":[{"label":"New Square","phone":"(845) 525-5000","tel":"+18455255000","address":"25 Allik Way Ste 101 PMB 547, New Square, NY"}]},{"n":"Forward Media","c":"Marketing & Media","t":"Spring Valley","logo":"https://kosherweb.app/assets/directory/logos/r2-066.png","phone":"(845) 678-3113","tel":"+18456783113","email":"info@forwardmediany.com","website":"https://forwardmediany.com","address":"118 Teteiv Way unit 201, Spring Valley, NY, 10977","hours":["Sun Closed","Mon 10:00 AM-5:00 PM","Tue 10:00 AM-5:00 PM","Wed 10:00 AM-5:00 PM","Thu 10:00 AM-5:00 PM","Fri 10:00 AM-12:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 678-3113","tel":"+18456783113","address":"118 Teteiv Way unit 201, Spring Valley, NY, 10977"}]},{"n":"Front","c":"Home Improvement","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"FSI Five Star Interiors","c":"Construction","t":"Spring Valley","logo":"https://kosherweb.app/assets/directory/logos/068.webp","phone":"(845) 268-9100","tel":"+18452689100","email":"info@fsiinteriors.com","website":"https://www.fsiinteriors.com/","address":"711 Executive Blvd # W, Clarkstown, NY","hours":[],"locs":[{"label":"Spring Valley","phone":"(845) 268-9100","tel":"+18452689100","address":"711 Executive Blvd # W, Clarkstown, NY"},{"label":"Wayne","phone":null,"tel":null,"address":"32 Clinton Ln, Wayne, NJ, 07470"},{"label":"Spring Valley","phone":"(845) 268-9100","tel":"+18452689100","address":"41 W Church St, Spring Valley, NY, 10977"}]},{"n":"Funding Source","c":"Financial Services","t":null,"logo":"https://kosherweb.app/assets/directory/logos/069.jpg","phone":"(845) 425-5363","tel":"+18454255363","email":null,"website":"http://fundingsource.com/","address":"747 Chestnut Ridge Rd Ste 301, Chestnut Ridge, NY","hours":["Monday: 8:00 AM - 6:00 PM","Tuesday: 8:00 AM - 6:00 PM","Wednesday: 8:00 AM - 6:00 PM","Thursday: 8:00 AM - 6:00 PM","Friday: 8:00 AM - 12:00 PM"],"locs":[{"label":"Chestnut Ridge","phone":"(845) 425-5363","tel":"+18454255363","address":"747 Chestnut Ridge Rd Ste 301, Chestnut Ridge, NY"}]},{"n":"Glass Pro New York","c":"Home Improvement","t":null,"logo":null,"phone":"(845) 682-0672","tel":"+18456820672","email":null,"website":null,"address":"1 Old Middletown Rd, Orangetown, NY","hours":["Monday: 8:30 AM - 5:00 PM"],"locs":[{"label":"Orangetown","phone":"(845) 682-0672","tel":"+18456820672","address":"1 Old Middletown Rd, Orangetown, NY"}]},{"n":"Go Green Pest Control","c":"Pest Control","t":"Spring Valley","logo":"https://kosherweb.app/assets/directory/logos/071.jpg","phone":"(845) 354-6100","tel":"+18453546100","email":null,"website":"https://www.gogreenpestcontrol.org/","address":"1 Perlman Dr Ste 202, Spring Valley, NY","hours":["Monday: 9:00 AM - 5:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 354-6100","tel":"+18453546100","address":"1 Perlman Dr Ste 202, Spring Valley, NY"}]},{"n":"Gold Shtreimel","c":"Judaica & Sefarim","t":null,"logo":null,"phone":"(845) 362-4000","tel":"+18453624000","email":null,"website":"http://www.goldshtreimel.com/","address":"1 Perlman Dr 2nd floor suite 200, Spring Valley, NY","hours":["Sunday: 2:00 PM - 6:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 362-4000","tel":"+18453624000","address":"1 Perlman Dr 2nd floor suite 200, Spring Valley, NY"}]},{"n":"Goldklang Architecture","c":"Architecture & Engineering","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Goldmine","c":"Financial Services","t":null,"logo":"https://kosherweb.app/assets/directory/logos/074.png","phone":null,"tel":null,"email":null,"website":"https://goldmineny.com","address":null,"hours":[],"locs":[]},{"n":"Grand & Essex Events","c":"Catering","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Greatgate Fencing","c":"Home Improvement","t":null,"logo":null,"phone":"(845) 362-3712","tel":"+18453623712","email":null,"website":"https://www.greatgatefencing.com/","address":"17 Lori Ct, Spring Valley, NY","hours":["Monday: 7:30 AM - 5:30 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 362-3712","tel":"+18453623712","address":"17 Lori Ct, Spring Valley, NY"}]},{"n":"Green & Co. CPAs","c":"Accounting / CPA","t":"Monsey","logo":"https://kosherweb.app/assets/directory/logos/077.svg","phone":"(845) 573-3000","tel":"+18455733000","email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Greenland Management","c":"Real Estate","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":"https://greenlandmanagementus.com","address":null,"hours":[],"locs":[]},{"n":"gross printing","c":"Printing & Design","t":"Spring Valley","logo":"https://kosherweb.app/assets/directory/logos/079.png","phone":"(845) 362-0664","tel":"+18453620664","email":"jobs@grossprinting.com","website":"https://grossprinting.com/","address":"6 Jackson Ave, New Square, NY","hours":["Mon 10-5","Tue 10-5","Wed 10-5","Thu 10-5","Fri 10-12"],"locs":[{"label":"Spring Valley","phone":"(845) 362-0664","tel":"+18453620664","address":"6 Jackson Ave, New Square, NY"}]},{"n":"Handy Equip","c":"Transportation & Logistics","t":null,"logo":"https://kosherweb.app/assets/directory/logos/080.svg","phone":"(845) 495-5003","tel":"+18454955003","email":null,"website":"http://www.handyequip.com/","address":"442 Big Island Rd, Goshen, NY","hours":["Monday: 9:00 AM - 6:00 PM"],"locs":[{"label":"Goshen","phone":"(845) 495-5003","tel":"+18454955003","address":"442 Big Island Rd, Goshen, NY"},{"label":"Ramsey","phone":null,"tel":null,"address":"50 Spring St, Suite 24R, Ramsey, NJ, 07446"}]},{"n":"High Bar Fitness","c":"Other","t":null,"logo":"https://kosherweb.app/assets/directory/logos/081.png","phone":"(845) 304-8838","tel":"+18453048838","email":null,"website":"http://highbarfit.com/","address":"7 Levitsky Ct, Chestnut Ridge, NY","hours":["Sunday: 9:00 AM - 5:00 PM","Monday: 9:00 AM - 4:00 PM","Tuesday: 9:00 AM - 4:00 PM","Wednesday: 9:00 AM - 4:00 PM","Thursday: 9:00 AM - 4:00 PM","Friday: 9:00 AM - 12:00 PM"],"locs":[{"label":"Chestnut Ridge","phone":"(845) 304-8838","tel":"+18453048838","address":"7 Levitsky Ct, Chestnut Ridge, NY"}]},{"n":"Hoffman's Homestyle Products","c":"Grocery & Food","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"HSS Commercial Kitchen Equipment","c":"Electronics & Repair","t":"Brooklyn","logo":"https://kosherweb.app/assets/directory/logos/083.svg","phone":"(718) 207-1313","tel":"+17182071313","email":null,"website":"http://hsskitchens.com/","address":"4403 15th Ave, New York, NY","hours":[],"locs":[{"label":"Brooklyn","phone":"(718) 207-1313","tel":"+17182071313","address":"4403 15th Ave, New York, NY"}]},{"n":"ICT Mortgage Team","c":"Financial Services","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"IG PPC","c":"Marketing & Media","t":null,"logo":"https://kosherweb.app/assets/directory/logos/085.png","phone":"(718) 400-8772","tel":"+17184008772","email":null,"website":"http://igppc.com/","address":"18 Spencer St, New York, NY","hours":["Sunday: 9:00 AM - 5:00 PM"],"locs":[{"label":"New York","phone":"(718) 400-8772","tel":"+17184008772","address":"18 Spencer St, New York, NY"}]},{"n":"Imperial Marble & Granite","c":"Kitchens & Cabinetry","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r3-086-imperial-marble-granite.png","phone":"(201) 818-4567","tel":"+12018184567","email":null,"website":"https://imperialmarblegranite.com/","address":"663 E Crescent Ave, Ramsey, NJ","hours":["Monday: 9:00 AM - 5:00 PM","Tuesday: 9:00 AM - 5:00 PM","Wednesday: 9:00 AM - 5:00 PM","Thursday: 9:00 AM - 5:00 PM","Friday: 9:00 AM - 12:30 PM"],"locs":[{"label":"Ramsey","phone":"(201) 818-4567","tel":"+12018184567","address":"663 E Crescent Ave, Ramsey, NJ"}]},{"n":"Impress","c":"Printing & Design","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Incline","c":"Business Services","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Inn House Realty","c":"Real Estate","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Jacob Frieder CPA, PC","c":"Accounting / CPA","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Jay Developers","c":"Real Estate","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"JB Party Rentals","c":"Event Planning","t":null,"logo":"https://kosherweb.app/assets/directory/logos/092.svg","phone":"(845) 243-7727","tel":"+18452437727","email":null,"website":"https://jbpartyrentalsny.com/","address":"38 Briarcliff Dr, Ramapo, NY","hours":["Sunday: 8:00 AM - 11:00 PM"],"locs":[{"label":"Ramapo","phone":"(845) 243-7727","tel":"+18452437727","address":"38 Briarcliff Dr, Ramapo, NY"}]},{"n":"Jey Furniture","c":"Furniture","t":null,"logo":"https://kosherweb.app/assets/directory/logos/093.png","phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Kaufman's Furniture Repair","c":"Furniture","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Kentco","c":"Kitchens & Cabinetry","t":"Brooklyn","logo":"https://kosherweb.app/assets/directory/logos/r2-095.png","phone":"(718) 387-0606","tel":"+17183870606","email":null,"website":"http://www.kentco.com/","address":"870 De Kalb Ave, Brooklyn, NY","hours":["Monday: 9:00 AM - 5:00 PM"],"locs":[{"label":"Brooklyn","phone":"(718) 387-0606","tel":"+17183870606","address":"870 De Kalb Ave, Brooklyn, NY"},{"label":"Nanuet","phone":"(718) 387-0606","tel":"+17183870606","address":"67 NY-59 Suite 207, Nanuet, NY 10954"}]},{"n":"Kitchenco","c":"Kitchens & Cabinetry","t":"Spring Valley","logo":"https://kosherweb.app/assets/directory/logos/096.webp","phone":"(845) 362-2144","tel":"+18453622144","email":null,"website":"http://www.kitchencony.com/","address":"11 Harmony Rd, Spring Valley, NY","hours":["Monday: 9:00 AM - 6:00 PM","Tuesday: 9:00 AM - 6:00 PM","Wednesday: 9:00 AM - 6:00 PM","Thursday: 9:00 AM - 6:00 PM","Friday: 9:00 AM - 12:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 362-2144","tel":"+18453622144","address":"11 Harmony Rd, Spring Valley, NY"}]},{"n":"Kitchenette","c":"Kitchens & Cabinetry","t":null,"logo":null,"phone":"(845) 499-3053","tel":"+18454993053","email":null,"website":null,"address":"23 Washington Ave, New Square, NY","hours":["Monday: 9:00 AM - 5:00 PM"],"locs":[{"label":"New Square","phone":"(845) 499-3053","tel":"+18454993053","address":"23 Washington Ave, New Square, NY"}]},{"n":"Klein's Real Kosher","c":"Grocery & Food","t":"Brooklyn","logo":"https://kosherweb.app/assets/directory/logos/098.png","phone":"(718) 435-0124","tel":"+17184350124","email":null,"website":"http://www.koshericecream.com/","address":"3614 15th Ave, Brooklyn, NY","hours":["Monday: 9:00 AM - 5:00 PM"],"locs":[{"label":"Brooklyn","phone":"(718) 435-0124","tel":"+17184350124","address":"3614 15th Ave, Brooklyn, NY"}]},{"n":"Korn's Torah Truck","c":"Judaica & Sefarim","t":null,"logo":"https://kosherweb.app/assets/directory/logos/099.png","phone":"(845) 642-7204","tel":"+18456427204","email":null,"website":"http://www.torahtruck.com/","address":"40 Red Schoolhouse Rd, Chestnut Ridge, NY","hours":["Sunday: 10:00 AM - 7:00 PM","Monday: 10:00 AM - 7:00 PM","Tuesday: 10:00 AM - 7:00 PM","Wednesday: 10:00 AM - 7:00 PM","Thursday: 10:00 AM - 7:00 PM","Friday: 10:00 AM - 2:00 PM"],"locs":[{"label":"Chestnut Ridge","phone":"(845) 642-7204","tel":"+18456427204","address":"40 Red Schoolhouse Rd, Chestnut Ridge, NY"}]},{"n":"Lacquer Design Group","c":"Kitchens & Cabinetry","t":"Spring Valley","logo":"https://kosherweb.app/assets/directory/logos/r2-100.jpg","phone":null,"tel":null,"email":null,"website":null,"address":"36 N Roosevelt Ave, Spring Valley, NY","hours":[],"locs":[{"label":"Spring Valley","phone":null,"tel":null,"address":"36 N Roosevelt Ave, Spring Valley, NY"}]},{"n":"Lease It","c":"Auto Sales & Service","t":null,"logo":null,"phone":"(845) 354-1234","tel":"+18453541234","email":null,"website":null,"address":"117 Clinton Ln, New Square, NY","hours":["Monday: 9:00 AM - 6:00 PM"],"locs":[{"label":"New Square","phone":"(845) 354-1234","tel":"+18453541234","address":"117 Clinton Ln, New Square, NY"}]},{"n":"Lehasig Training","c":"Tutoring & Education","t":"Brooklyn","logo":"https://kosherweb.app/assets/directory/logos/r2-102.svg","phone":"(844) 534-2744","tel":"+18445342744","email":null,"website":"https://lehasig.com/","address":"1649 61st St, New York, NY","hours":["Sunday: 9:00 AM - 5:00 PM"],"locs":[{"label":"Brooklyn","phone":"(844) 534-2744","tel":"+18445342744","address":"1649 61st St, New York, NY"},{"label":"Monsey","phone":null,"tel":null,"address":"21 Remsen Ave, Monsey, NY 10952"}]},{"n":"Lifesize Plans","c":"Architecture & Engineering","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-103.png","phone":"(332) 244-4050","tel":"+13322444050","email":null,"website":"https://lifesizeplans.com","address":null,"hours":[],"locs":[]},{"n":"Lion Rock Brokerage Group","c":"Insurance","t":"Brooklyn","logo":"https://kosherweb.app/assets/directory/logos/104.png","phone":null,"tel":null,"email":null,"website":null,"address":"1242 58th St, Brooklyn, NY, 11219","hours":[],"locs":[{"label":"Brooklyn","phone":null,"tel":null,"address":"1242 58th St, Brooklyn, NY, 11219"}]},{"n":"Luach Hatzibur","c":"Marketing & Media","t":null,"logo":"https://kosherweb.app/assets/directory/logos/105.png","phone":"(845) 425-4300","tel":"+18454254300","email":"ads@monseyluach.com","website":"https://monseyluach.com","address":null,"hours":[],"locs":[]},{"n":"Luxuride","c":"Travel & Tourism","t":null,"logo":null,"phone":"(845) 400-4000","tel":"+18454004000","email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Luxury Interior Decorating Corp","c":"Furniture","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"M. Kohn & Co.","c":"Accounting / CPA","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-108.svg","phone":"(718) 840-3444","tel":"+17188403444","email":null,"website":"http://mkohncpa.com/","address":"Robert Pitt Professional Plaza, 21 Robert Pitt Dr Ste 308, Ramapo, NY","hours":["Monday: 9:00 AM - 5:00 PM"],"locs":[{"label":"Ramapo","phone":"(718) 840-3444","tel":"+17188403444","address":"Robert Pitt Professional Plaza, 21 Robert Pitt Dr Ste 308, Ramapo, NY"}]},{"n":"M&D Plumbing and Heating","c":"Plumbing","t":"Monsey","logo":null,"phone":"(845) 356-4455","tel":"+18453564455","email":null,"website":"https://www.buildzoom.com/contractor/m-d-plumbing-inc","address":"23 Lawrence St, Spring Valley, NY","hours":["Monday: 8:00 AM - 5:00 PM"],"locs":[{"label":"Monsey","phone":"(845) 356-4455","tel":"+18453564455","address":"23 Lawrence St, Spring Valley, NY"}]},{"n":"M&M Glass","c":"Home Improvement","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Mable Home Furnishings","c":"Furniture","t":"Spring Valley","logo":null,"phone":"(845) 354-2020","tel":"+18453542020","email":null,"website":null,"address":"40 Jefferson Ave, New Square, NY","hours":["Sunday: 11:00 AM - 6:30 PM","Monday: 10:30 AM - 6:30 PM","Tuesday: 10:30 AM - 6:30 PM","Wednesday: 10:30 AM - 6:30 PM","Thursday: 10:30 AM - 6:30 PM","Friday: 10:30 AM - 12:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 354-2020","tel":"+18453542020","address":"40 Jefferson Ave, New Square, NY"}]},{"n":"Mag Paving","c":"Construction","t":null,"logo":"https://kosherweb.app/assets/directory/logos/112.svg","phone":"(845) 442-4000","tel":"+18454424000","email":null,"website":"https://www.magpaving.com/","address":"35 Fastov Ave, New City, NY","hours":["Monday: 9:00 AM - 6:00 PM"],"locs":[{"label":"New City","phone":"(845) 442-4000","tel":"+18454424000","address":"35 Fastov Ave, New City, NY"}]},{"n":"Maintain It","c":"Auto Sales & Service","t":null,"logo":null,"phone":"(845) 354-1234","tel":"+18453541234","email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Mashmanim","c":"Catering","t":"New Square","logo":"https://kosherweb.app/assets/directory/logos/114.png","phone":"(845) 694-6141","tel":"+18456946141","email":null,"website":"https://www.mashmanim.com/","address":"37 Truman Ave, New Square, NY","hours":["Sunday: 9:00 AM - 7:00 PM"],"locs":[{"label":"New Square","phone":"(845) 694-6141","tel":"+18456946141","address":"37 Truman Ave, New Square, NY"}]},{"n":"Master Roofing and Siding","c":"Construction","t":"Monsey","logo":"https://kosherweb.app/assets/directory/logos/r2-115.png","phone":"(845) 425-1619","tel":"+18454251619","email":null,"website":null,"address":"1 Paragon Dr Ste 122, Montvale, NJ","hours":["Monday: 9:00 AM - 5:00 PM"],"locs":[{"label":"Monsey","phone":"(845) 425-1619","tel":"+18454251619","address":"1 Paragon Dr Ste 122, Montvale, NJ"}]},{"n":"Mayim B'sason","c":"Grocery & Food","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"MBH Furniture Innovations Inc.","c":"Furniture","t":"Congers","logo":null,"phone":"(845) 354-8202","tel":"+18453548202","email":null,"website":null,"address":"331 US-9W Ste 124, Clarkstown, NY","hours":["Monday: 9:30 AM - 5:30 PM","Tuesday: 9:30 AM - 5:30 PM","Wednesday: 9:30 AM - 5:30 PM","Thursday: 9:30 AM - 5:30 PM","Friday: 9:30 AM - 1:00 PM"],"locs":[{"label":"Congers","phone":"(845) 354-8202","tel":"+18453548202","address":"331 US-9W Ste 124, Clarkstown, NY"}]},{"n":"Medallion","c":"Other","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"MEK Accounting","c":"Accounting / CPA","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Meridian Capital Group","c":"Financial Services","t":null,"logo":"https://kosherweb.app/assets/directory/logos/120.svg","phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[{"label":"Iselin","phone":"(732) 301-3200","tel":"+17323013200","address":"517 Route 1 South, Suite 4000, Iselin, NJ 08830"}]},{"n":"Mint Wood","c":"Kitchens & Cabinetry","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"MM Tires","c":"Auto Sales & Service","t":null,"logo":"https://kosherweb.app/assets/directory/logos/122.png","phone":"(845) 625-2050","tel":"+18456252050","email":null,"website":null,"address":"674 N Main St, Spring Valley, NY","hours":["Sunday: 8:00 AM - 5:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 625-2050","tel":"+18456252050","address":"674 N Main St, Spring Valley, NY"},{"label":"Fallsburg","phone":"(845) 625-2050","tel":"+18456252050","address":"63 Pleasant Valley Rd, Fallsburg, NY 12733"}]},{"n":"Mogini Imports","c":"Transportation & Logistics","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r3-123-mogini-imports.png","phone":"(845) 244-0661","tel":"+18452440661","email":"moginidesigns@gmail.com","website":"https://moginidesigns.com","address":null,"hours":[],"locs":[]},{"n":"Monsey Trail","c":"Travel & Tourism","t":null,"logo":"https://kosherweb.app/assets/directory/logos/124.png","phone":"(845) 510-5100","tel":"+18455105100","email":null,"website":"http://www.monseytrails.com/","address":"8 Washington Ave, New Square, NY","hours":["Sunday: 6:00 AM - 10:00 PM"],"locs":[{"label":"New Square","phone":"(845) 510-5100","tel":"+18455105100","address":"8 Washington Ave, New Square, NY"}]},{"n":"Mount Ridge","c":"Restaurant","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Move Rite","c":"Transportation & Logistics","t":null,"logo":null,"phone":"(845) 414-6066","tel":"+18454146066","email":null,"website":null,"address":"25 Allik Way Ste 101 PMB 594, New Square, NY","hours":["Monday: 9:30 AM - 4:30 PM"],"locs":[{"label":"New Square","phone":"(845) 414-6066","tel":"+18454146066","address":"25 Allik Way Ste 101 PMB 594, New Square, NY"}]},{"n":"mpoint","c":"Architecture & Engineering","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Ner Mitzvah","c":"Judaica & Sefarim","t":null,"logo":"https://kosherweb.app/assets/directory/logos/128.webp","phone":"(973) 371-5400","tel":"+19733715400","email":null,"website":"http://www.nermitzvah.com","address":"101 W 7th St, Bayonne, NJ","hours":["Sunday: 10:00 AM - 5:00 PM","Monday: 9:00 AM - 6:30 PM","Tuesday: 9:00 AM - 6:00 PM","Wednesday: 9:00 AM - 6:00 PM","Thursday: 9:00 AM - 6:00 PM"],"locs":[{"label":"Bayonne","phone":"(973) 371-5400","tel":"+19733715400","address":"101 W 7th St, Bayonne, NJ"},{"label":"Brooklyn","phone":null,"tel":null,"address":"272 48th St, Brooklyn, NY 11220"}]},{"n":"New Square Fish Market","c":"Grocery & Food","t":"New Square","logo":null,"phone":"(845) 354-1115","tel":"+18453541115","email":null,"website":"https://newsquarefish10.wixsite.com/new-square-fish/menus","address":"10 Adams Ln, New Square, NY","hours":["Monday: 9:00 AM - 7:00 PM","Tuesday: 9:00 AM - 7:00 PM","Wednesday: 8:30 AM - 7:00 PM","Thursday: 8:30 AM - 7:00 PM","Friday: 9:00 AM - 1:00 PM"],"locs":[{"label":"New Square","phone":"(845) 354-1115","tel":"+18453541115","address":"10 Adams Ln, New Square, NY"}]},{"n":"Norman's Dairy","c":"Grocery & Food","t":null,"logo":"https://kosherweb.app/assets/directory/logos/130.png","phone":"(201) 939-7878","tel":"+12019397878","email":null,"website":"http://www.normansdairy.com/","address":"1 Industrial Dr, Rutherford, NJ","hours":["Monday: 9:00 AM - 5:00 PM","Tuesday: 9:00 AM - 5:00 PM","Wednesday: 9:00 AM - 5:00 PM","Thursday: 9:00 AM - 5:00 PM","Friday: 9:00 AM - 3:00 PM"],"locs":[{"label":"Rutherford","phone":"(201) 939-7878","tel":"+12019397878","address":"1 Industrial Dr, Rutherford, NJ"}]},{"n":"Oakwood Interiors","c":"Kitchens & Cabinetry","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Oiz Vehadar - Store","c":"Judaica & Sefarim","t":"New Square","logo":null,"phone":"(845) 600-4433","tel":"+18456004433","email":"info@oizstore.com","website":null,"address":"8 Truman Ave, New Square, NY, 10977","hours":["Sun 8:30 PM-9:30 PM","Mon 8:30 PM-9:30 PM","Tue 8:30 PM-9:30 PM","Wed 8:30 PM-9:30 PM","Thu Closed","Fri Closed (Sat not shown)"],"locs":[{"label":"New Square","phone":"(845) 600-4433","tel":"+18456004433","address":"8 Truman Ave, New Square, NY, 10977"},{"label":"South Plainfield","phone":"(888) 224-5560","tel":"+18882245560","address":"15 Harmich Rd, South Plainfield, NJ 07080"}]},{"n":"OKG Tech","c":"Computer & IT","t":"Monsey","logo":"https://kosherweb.app/assets/directory/logos/133.png","phone":"(845) 671-4700","tel":"+18456714700","email":null,"website":"https://okgtech.com","address":"4A Medical Park Dr, Ramapo, NY","hours":["Monday: 9:00 AM - 6:00 PM"],"locs":[{"label":"Monsey","phone":"(845) 671-4700","tel":"+18456714700","address":"4A Medical Park Dr, Ramapo, NY"},{"label":"Brooklyn","phone":"(845) 671-4700","tel":"+18456714700","address":"84 Broadway, Brooklyn, NY 11249"}]},{"n":"OTP Payroll LLC","c":"Accounting / CPA","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"P&G Insurance Brokers","c":"Insurance","t":"Brooklyn","logo":null,"phone":"(718) 854-2818","tel":"+17188542818","email":null,"website":"http://www.pandginsurance.com/","address":"1648 61st St, Brooklyn, NY","hours":["Monday: 9:00 AM - 5:00 PM","Tuesday: 9:00 AM - 5:00 PM","Wednesday: 9:00 AM - 5:00 PM","Thursday: 9:00 AM - 5:00 PM","Friday: 9:00 AM - 1:00 PM"],"locs":[{"label":"Brooklyn","phone":"(718) 854-2818","tel":"+17188542818","address":"1648 61st St, Brooklyn, NY"},{"label":"Brooklyn","phone":"(718) 854-2818","tel":"+17188542818","address":"3921 Fort Hamilton Pkwy, Brooklyn, NY 11218"}]},{"n":"Paintstyle","c":"Home Improvement","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Pinbooks Financials","c":"Accounting / CPA","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-137.png","phone":null,"tel":null,"email":null,"website":"https://pinbooksinc.com","address":null,"hours":[],"locs":[]},{"n":"Pinny's Dryer Vent Cleaning","c":"HVAC","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-138.jpg","phone":"(845) 402-8393","tel":"+18454028393","email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Pleasant Air","c":"HVAC","t":"Spring Valley","logo":"https://kosherweb.app/assets/directory/logos/139.webp","phone":"(845) 243-0409","tel":"+18452430409","email":null,"website":"https://pleasantair.net/","address":"31 E Willow Tree Rd, Spring Valley, NY","hours":["Monday: 8:30 AM - 6:30 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 243-0409","tel":"+18452430409","address":"31 E Willow Tree Rd, Spring Valley, NY"}]},{"n":"Pledger Charitable","c":"Other","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-140.png","phone":"(212) 753-3437","tel":"+12127533437","email":null,"website":"https://pledgercharitable.org/","address":"3611 14th Ave #403, New York, NY","hours":["Monday: 9:00 AM - 5:00 PM"],"locs":[{"label":"New York","phone":"(212) 753-3437","tel":"+12127533437","address":"3611 14th Ave #403, New York, NY"}]},{"n":"Plumbright","c":"Plumbing","t":null,"logo":null,"phone":"(845) 813-0800","tel":"+18458130800","email":"office@plumbrightny.com","website":null,"address":null,"hours":[],"locs":[]},{"n":"Portfolio Strategies","c":"Financial Services","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Powerco Excavation","c":"Construction","t":null,"logo":"https://kosherweb.app/assets/directory/logos/143.svg","phone":"(845) 200-3722","tel":"+18452003722","email":null,"website":"https://powercoexcavation.com/","address":"6 Melnick Dr, Spring Valley, NY","hours":["Sunday: 7:00 AM - 5:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 200-3722","tel":"+18452003722","address":"6 Melnick Dr, Spring Valley, NY"}]},{"n":"Premier Custom Furniture","c":"Furniture","t":null,"logo":null,"phone":"(845) 377-5877","tel":"+18453775877","email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Prime Security & Communications","c":"Security & Fire Safety","t":"Monsey","logo":"https://kosherweb.app/assets/directory/logos/r2-145.png","phone":"(845) 356-0018","tel":"+18453560018","email":null,"website":"https://primesecurityny.com","address":"37 Commerce St, Spring Valley, NY","hours":["Monday: 8:00 AM - 5:30 PM"],"locs":[{"label":"Monsey","phone":"(845) 356-0018","tel":"+18453560018","address":"37 Commerce St, Spring Valley, NY"}]},{"n":"Print On Broadway","c":"Printing & Design","t":"Brooklyn","logo":"https://kosherweb.app/assets/directory/logos/146.png","phone":"(718) 512-2000","tel":"+17185122000","email":null,"website":"http://www.printonbroadway.com/","address":"91 Emerson Pl, New York, NY","hours":["Monday: 9:00 AM - 6:00 PM"],"locs":[{"label":"Brooklyn","phone":"(718) 512-2000","tel":"+17185122000","address":"91 Emerson Pl, New York, NY"}]},{"n":"Promo Spot","c":"Printing & Design","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-147.png","phone":"(718) 719-2238","tel":"+17187192238","email":null,"website":"http://promospot.nyc/","address":"134 Hewes St, New York, NY","hours":["Sunday: 10:00 AM - 5:00 PM","Monday: 10:00 AM - 5:00 PM","Tuesday: 10:00 AM - 5:00 PM","Wednesday: 10:00 AM - 5:00 PM","Thursday: 10:00 AM - 5:00 PM","Friday: 10:00 AM - 5:00 PM","Saturday: 10:00 AM - 5:00 PM"],"locs":[{"label":"New York","phone":"(718) 719-2238","tel":"+17187192238","address":"134 Hewes St, New York, NY"}]},{"n":"Push-to-talk radio company (red 'A' logo)","c":"Security & Fire Safety","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Quality Paper Goods","c":"Transportation & Logistics","t":"Hillburn","logo":"https://kosherweb.app/assets/directory/logos/r2-149.png","phone":"(845) 362-0252","tel":"+18453620252","email":null,"website":"http://goodqualitypaper.com/","address":"143 NY-59 BLDG 11M, Hillburn, NY","hours":["Monday: 9:00 AM - 6:00 PM"],"locs":[{"label":"Hillburn","phone":"(845) 362-0252","tel":"+18453620252","address":"143 NY-59 BLDG 11M, Hillburn, NY"}]},{"n":"Ramapo Iron Works","c":"Home Improvement","t":"Hillburn","logo":null,"phone":"(845) 368-1733","tel":"+18453681733","email":null,"website":null,"address":"143 NY-59 Bldg 11E, Hillburn, NY","hours":["Monday: 8:00 AM - 5:00 PM"],"locs":[{"label":"Hillburn","phone":"(845) 368-1733","tel":"+18453681733","address":"143 NY-59 Bldg 11E, Hillburn, NY"}]},{"n":"Rectangle","c":"Printing & Design","t":null,"logo":null,"phone":"(845) 445-8877","tel":"+18454458877","email":null,"website":null,"address":null,"hours":["Sunday: 1:00 PM - 6:00 PM"],"locs":[{"label":"Location","phone":"(845) 445-8877","tel":"+18454458877","address":null}]},{"n":"Red Stone Title Agency","c":"Insurance","t":"New York","logo":"https://kosherweb.app/assets/directory/logos/152.png","phone":"(212) 235-1151","tel":"+12122351151","email":null,"website":"http://redstonetitleagency.com/","address":"579 5th Ave floor 2, New York, NY","hours":["Sunday: 6:00 AM - 11:00 PM"],"locs":[{"label":"New York","phone":"(212) 235-1151","tel":"+12122351151","address":"579 5th Ave floor 2, New York, NY"}]},{"n":"Refuah Health","c":"Medical / Doctor","t":null,"logo":"https://kosherweb.app/assets/directory/logos/153.png","phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[{"label":"Spring Valley (Main Site)","phone":"(845) 354-9300","tel":"+18453549300","address":"728 N Main St, Spring Valley, NY, 10977"},{"label":"Spring Valley (Twin Site)","phone":"(845) 354-9300","tel":"+18453549300","address":"5 Twin Ave, Spring Valley, NY 10977"},{"label":"Monsey","phone":"(845) 356-3610","tel":"+18453563610","address":"142 Route 59, Monsey, NY 10952"},{"label":"Nanuet (Hillcrest)","phone":"(845) 354-9300","tel":"+18453549300","address":"205 Airport Executive Park, Nanuet, NY 10954"},{"label":"South Fallsburg","phone":"(845) 482-9394","tel":"+18454829394","address":"36 Laurel Ave, South Fallsburg, NY 12779"},{"label":"Liberty","phone":"(845) 482-9394","tel":"+18454829394","address":"1885 NY-52, Liberty, NY 12754"}]},{"n":"Refunds Central","c":"Financial Services","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r3-154-refunds-central.png","phone":"(845) 459-0065","tel":"+18454590065","email":null,"website":"https://refundscentral.com/","address":"20 Robert Pitt Dr, Spring Valley, NY","hours":["Monday: 9:00 AM - 5:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 459-0065","tel":"+18454590065","address":"20 Robert Pitt Dr, Spring Valley, NY"}]},{"n":"Rock Leadership Solutions","c":"Business Services","t":null,"logo":"https://kosherweb.app/assets/directory/logos/155.png","phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Rosewood Fine Cabinetry","c":"Kitchens & Cabinetry","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Safeside Insurance","c":"Insurance","t":null,"logo":"https://kosherweb.app/assets/directory/logos/157.png","phone":"(845) 364-0000","tel":"+18453640000","email":null,"website":"http://www.safesideins.com/","address":"324 N Main St, Spring Valley, NY","hours":["Monday: 9:00 AM - 5:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 364-0000","tel":"+18453640000","address":"324 N Main St, Spring Valley, NY"}]},{"n":"Scrubbish","c":"Cleaning Services","t":null,"logo":null,"phone":"(347) 762-7623","tel":"+13477627623","email":null,"website":null,"address":"873 N Main St, New Hempstead, NY","hours":["Sunday: 12:00 AM - 12:00 AM"],"locs":[{"label":"New Hempstead","phone":"(347) 762-7623","tel":"+13477627623","address":"873 N Main St, New Hempstead, NY"}]},{"n":"SellerClaims","c":"Financial Services","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-159.png","phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Shulem Capital Group","c":"Financial Services","t":"Monsey","logo":"https://kosherweb.app/assets/directory/logos/160.png","phone":"(845) 720-9300","tel":"+18457209300","email":null,"website":"https://shulemcapital.com","address":"25 Robert Pitt Dr, Suite 200-F, Monsey, NY, 10952","hours":[],"locs":[{"label":"Monsey","phone":"(845) 720-9300","tel":"+18457209300","address":"25 Robert Pitt Dr, Suite 200-F, Monsey, NY, 10952"}]},{"n":"Signature Appliances","c":"Electronics & Repair","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Signature Elevator Maintenance","c":"Construction","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-162.png","phone":"(212) 354-3686","tel":"+12123543686","email":null,"website":"http://signatureelevator.net/","address":"251 2nd St Ste 203, Lakewood, NJ","hours":[],"locs":[{"label":"Lakewood","phone":"(212) 354-3686","tel":"+12123543686","address":"251 2nd St Ste 203, Lakewood, NJ"}]},{"n":"Simcha Warmers Rental","c":"Grocery & Food","t":null,"logo":null,"phone":"(347) 675-3553","tel":"+13476753553","email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Skver Matzos","c":"Bakery","t":"New Square","logo":null,"phone":"(845) 362-8881","tel":"+18453628881","email":null,"website":"https://skverematzahbakery.com","address":"11 Eisenhower Ave, Spring Valley, NY","hours":["Sunday: 9:00 AM - 4:30 PM","Monday: 9:00 AM - 4:30 PM","Tuesday: 9:00 AM - 4:30 PM","Wednesday: 9:00 AM - 4:30 PM","Thursday: 9:00 AM - 4:30 PM"],"locs":[{"label":"New Square","phone":"(845) 362-8881","tel":"+18453628881","address":"11 Eisenhower Ave, Spring Valley, NY"}]},{"n":"Sofar Capital Group","c":"Financial Services","t":null,"logo":null,"phone":"(845) 262-0187","tel":"+18452620187","email":null,"website":"http://sofarcapital.com/","address":null,"hours":[],"locs":[{"label":"Location","phone":"(845) 262-0187","tel":"+18452620187","address":null}]},{"n":"Sola","c":"HVAC","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":"https://ojbanewyork.com/sola","address":null,"hours":[],"locs":[]},{"n":"SouthEdge Property Group","c":"Real Estate","t":null,"logo":"https://kosherweb.app/assets/directory/logos/167.svg","phone":"(212) 321-5114","tel":"+12123215114","email":null,"website":"https://southedgepropertygroup.com/","address":"528 Prospect St, East Orange, NJ","hours":["Monday: 9:00 AM - 5:00 PM"],"locs":[{"label":"East Orange","phone":"(212) 321-5114","tel":"+12123215114","address":"528 Prospect St, East Orange, NJ"}]},{"n":"Square (tax filings)","c":"Accounting / CPA","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Square Appliances","c":"Electronics & Repair","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Succeed","c":"Business Services","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Supreme Talent","c":"Business Services","t":"New York","logo":"https://kosherweb.app/assets/directory/logos/171.png","phone":"(917) 793-6060","tel":"+19177936060","email":null,"website":"https://thesupremetalent.com","address":"29 Little Nassau St, New York, NY","hours":["Monday: 9:00 AM - 5:00 PM","Tuesday: 9:00 AM - 5:00 PM","Wednesday: 9:00 AM - 5:00 PM","Thursday: 9:00 AM - 5:00 PM","Friday: 9:00 AM - 11:00 AM"],"locs":[{"label":"New York","phone":"(917) 793-6060","tel":"+19177936060","address":"29 Little Nassau St, New York, NY"}]},{"n":"SureSecure Inc","c":"Security & Fire Safety","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Taam Eden Heimishe Bakery","c":"Bakery","t":"New Square","logo":"https://kosherweb.app/assets/directory/logos/r2-173.jpg","phone":"(845) 354-8083","tel":"+18453548083","email":null,"website":null,"address":"31 B Jefferson Ave, New Square, NY, 10977","hours":["Sunday: 8:00 AM - 6:00 PM","Monday: 8:00 AM - 6:00 PM","Tuesday: 8:00 AM - 6:00 PM","Wednesday: 8:00 AM - 10:00 PM","Thursday: 8:00 AM - 10:00 PM","Friday: 8:00 AM - 3:00 PM"],"locs":[{"label":"New Square","phone":"(845) 354-8083","tel":"+18453548083","address":"31 B Jefferson Ave, New Square, NY, 10977"},{"label":"Spring Valley","phone":null,"tel":null,"address":"80 West St, Spring Valley, NY, 10977"},{"label":"Brooklyn - Borough Park","phone":"(718) 484-8565","tel":"+17184848565","address":"4603 13th Ave, Brooklyn, NY, 11219"},{"label":"Brooklyn - Williamsburg","phone":"(718) 484-8565","tel":"+17184848565","address":"249 Wallabout St, Brooklyn, NY, 11206"},{"label":"Monticello","phone":"(718) 484-8565","tel":"+17184848565","address":"321 E Broadway Ste 9, Monticello, NY, 12701"},{"label":"Lakewood","phone":"(732) 523-9033","tel":"+17325239033","address":"1255 River Ave, Lakewood, NJ, 08701"}]},{"n":"Team SRB – CrossCountry Mortgage","c":"Financial Services","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":"https://crosscountrymortgage.com/team-srb/","address":"873 Rt 45, Suite 107, New City, NY 10956","hours":[],"locs":[{"label":"New City","phone":null,"tel":null,"address":"873 Rt 45, Suite 107, New City, NY 10956"}]},{"n":"Team U Mortgage","c":"Financial Services","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"The Fiscal Group / KJ Filing","c":"Accounting / CPA","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-176.svg","phone":"(845) 244-9096","tel":"+18452449096","email":null,"website":"http://thefiscalgroupny.com/","address":"2 Buchanan Ct Unit 301, Kiryas Joel, NY","hours":["Monday: 9:00 AM - 5:00 PM"],"locs":[{"label":"Kiryas Joel","phone":"(845) 244-9096","tel":"+18452449096","address":"2 Buchanan Ct Unit 301, Kiryas Joel, NY"}]},{"n":"The Mint Capital","c":"Financial Services","t":"Monroe","logo":"https://kosherweb.app/assets/directory/logos/r2-177.png","phone":"(845) 419-8000","tel":"+18454198000","email":null,"website":"https://www.blink.mortgage/app/signup/partner/8THBW26J/TMFR5WH3?campaign=insurancefunnels","address":"24 Gilbert St Ext, Monroe, NY","hours":["Monday: 9:00 AM - 5:30 PM","Tuesday: 9:00 AM - 5:30 PM","Wednesday: 9:00 AM - 5:30 PM","Thursday: 9:00 AM - 5:30 PM"],"locs":[{"label":"Monroe","phone":"(845) 419-8000","tel":"+18454198000","address":"24 Gilbert St Ext, Monroe, NY"},{"label":"Blooming Grove","phone":"(845) 419-8000","tel":"+18454198000","address":"1149 NY-17M Ste 223, Blooming Grove, NY 10918"}]},{"n":"Tiled","c":"Flooring & Tile","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Triple B Coordinations","c":"Event Planning","t":"Spring Valley","logo":"https://kosherweb.app/assets/directory/logos/179.png","phone":"(845) 354-1233","tel":"+18453541233","email":null,"website":"https://www.triplebny.com/","address":"13 Taft Ln, New Square, NY","hours":["Monday: 9:30 AM - 5:30 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 354-1233","tel":"+18453541233","address":"13 Taft Ln, New Square, NY"}]},{"n":"TwinRocks Natural Spring Water","c":"Grocery & Food","t":null,"logo":"https://kosherweb.app/assets/directory/logos/180.svg","phone":"(732) 730-9877","tel":"+17327309877","email":null,"website":"https://twinrockswater.com/areas-we-serve/spring-water-delivery-in-lakewood-nj","address":"1985 Swarthmore Ave #8, Lakewood, NJ","hours":[],"locs":[{"label":"Lakewood","phone":"(732) 730-9877","tel":"+17327309877","address":"1985 Swarthmore Ave #8, Lakewood, NJ"},{"label":"Freehold","phone":"(732) 730-9877","tel":"+17327309877","address":"62 Jackson St, Freehold, NJ 07728"},{"label":"Ocean Township","phone":"(732) 730-9877","tel":"+17327309877","address":"3430 Sunset Ave Ste 23, Ocean Twp, NJ"}]},{"n":"Tzeva Painting","c":"Home Improvement","t":null,"logo":"https://kosherweb.app/assets/directory/logos/181.png","phone":"(845) 459-0513","tel":"+18454590513","email":null,"website":"https://www.tzevapainting.com/","address":"46 Truman Ave, New Square, NY","hours":["Sunday: 9:00 AM - 5:00 PM"],"locs":[{"label":"New Square","phone":"(845) 459-0513","tel":"+18454590513","address":"46 Truman Ave, New Square, NY"}]},{"n":"Upscale Concrete Coating","c":"Flooring & Tile","t":null,"logo":"https://kosherweb.app/assets/directory/logos/182.png","phone":"(845) 587-1549","tel":"+18455871549","email":null,"website":"https://www.upscaleconcretecoating.com","address":"100 Rt 59 Bay 119, Suffern, NY 10901","hours":["Monday: 9 AM–6 PM"],"locs":[{"label":"Suffern","phone":"(845) 587-1549","tel":"+18455871549","address":"100 Rt 59 Bay 119, Suffern, NY 10901"}]},{"n":"Uptown Estates Management","c":"Real Estate","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"US Asset Finders","c":"Financial Services","t":null,"logo":null,"phone":"(718) 782-4000","tel":"+17187824000","email":null,"website":"https://www.usassetfinders.com/","address":"130 Lee Ave, Brooklyn, NY","hours":["Monday: 9:30 AM - 6:00 PM"],"locs":[{"label":"Brooklyn","phone":"(718) 782-4000","tel":"+17187824000","address":"130 Lee Ave, Brooklyn, NY"}]},{"n":"Value Power Washing","c":"Home Improvement","t":"Spring Valley","logo":"https://kosherweb.app/assets/directory/logos/r2-185.png","phone":"(845) 470-2220","tel":"+18454702220","email":null,"website":"https://valuepowerwashing.com","address":"35 N Rigaud Rd, Spring Valley, NY, 10977","hours":[],"locs":[{"label":"Spring Valley","phone":"(845) 470-2220","tel":"+18454702220","address":"35 N Rigaud Rd, Spring Valley, NY, 10977"}]},{"n":"Valyou","c":"Business Services","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-186.png","phone":null,"tel":null,"email":null,"website":"https://morevalyou.com","address":null,"hours":[],"locs":[]},{"n":"Vassity","c":"Furniture","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-187.png","phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Vativa Custom Deco","c":"Furniture","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-188.jpg","phone":"(845) 319-3600","tel":"+18453193600","email":null,"website":"https://www.vativadecor.com/","address":"331 US-9W, Congers, NY","hours":["Monday: 9:00 AM - 6:00 PM"],"locs":[{"label":"Congers","phone":"(845) 319-3600","tel":"+18453193600","address":"331 US-9W, Congers, NY"}]},{"n":"Vello","c":"Other","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Volvi Lowy Architect","c":"Architecture & Engineering","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Waymore Truck Repairs","c":"Auto Sales & Service","t":"Spring Valley","logo":"https://kosherweb.app/assets/directory/logos/191.webp","phone":"(845) 293-2266","tel":"+18452932266","email":null,"website":"https://waymoreauto.com/","address":"245 Quaker Rd, Haverstraw, NY","hours":["Monday: 9:00 AM - 6:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 293-2266","tel":"+18452932266","address":"245 Quaker Rd, Haverstraw, NY"}]},{"n":"Windohr","c":"Home Improvement","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-192.png","phone":"(845) 422-2444","tel":"+18454222444","email":null,"website":"https://windohr.com/","address":"190 Mill St, Liberty, NY","hours":["Monday: 9:00 AM - 5:00 PM"],"locs":[{"label":"Liberty","phone":"(845) 422-2444","tel":"+18454222444","address":"190 Mill St, Liberty, NY"}]},{"n":"Wiz Fire Sprinklers","c":"Security & Fire Safety","t":null,"logo":null,"phone":"(718) 437-2500","tel":"+17184372500","email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"World of Appliances","c":"Electronics & Repair","t":"Spring Valley","logo":"https://kosherweb.app/assets/directory/logos/r2-194.png","phone":"(845) 517-0973","tel":"+18455170973","email":null,"website":"http://woappliances.com/","address":"128 Bailey Rd, Monroe, NY","hours":["Sunday: 12:00 PM - 6:00 PM"],"locs":[{"label":"Spring Valley","phone":"(845) 517-0973","tel":"+18455170973","address":"128 Bailey Rd, Monroe, NY"}]},{"n":"WWW Fire Sprinklers","c":"Security & Fire Safety","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Y&T Finishings","c":"Construction","t":"Spring Valley","logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":"1 Orchard Street, Spring Valley, NY, 10977","hours":[],"locs":[{"label":"Spring Valley","phone":null,"tel":null,"address":"1 Orchard Street, Spring Valley, NY, 10977"}]},{"n":"Yanky's HVAC","c":"HVAC","t":null,"logo":"https://kosherweb.app/assets/directory/logos/r2-197.png","phone":"(845) 447-9562","tel":"+18454479562","email":"office@yankyshvac.com","website":"https://yankyshvac.com","address":null,"hours":[],"locs":[]},{"n":"Zahav Decor","c":"Furniture","t":null,"logo":"https://kosherweb.app/assets/directory/logos/198.png","phone":"(845) 501-9494","tel":"+18455019494","email":null,"website":"https://zahavdecor.com/","address":"144 NY-59 Unit 4, Ramapo, NY","hours":["Sunday: 11:00 AM - 6:30 PM"],"locs":[{"label":"Ramapo","phone":"(845) 501-9494","tel":"+18455019494","address":"144 NY-59 Unit 4, Ramapo, NY"}]},{"n":"Ze Mize – Chasidei Skver Phone Book","c":"Marketing & Media","t":null,"logo":null,"phone":null,"tel":null,"email":null,"website":null,"address":null,"hours":[],"locs":[]},{"n":"Zoomz Pro","c":"Printing & Design","t":null,"logo":"https://kosherweb.app/assets/directory/logos/200.png","phone":"(845) 818-9666","tel":"+18458189666","email":"sales@zoomz.pro","website":"https://zoomzpro.com/","address":"20 Mezritch Rd Ste 1, New Square, NY","hours":["Monday: 9:00 AM - 4:00 PM"],"locs":[{"label":"New Square","phone":"(845) 818-9666","tel":"+18458189666","address":"20 Mezritch Rd Ste 1, New Square, NY"}]}];
+    const CHAT_URL = 'https://webflowal.github.io/kosher-web-new-version-3/kosherchat-preview.html';
+    const PORTAL_URL = 'https://kosherweb.app/';
+
+    function createTile(app) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'app-tile';
+      btn.innerHTML = `
+        <div class="squircle-glass ${app.featured ? 'squircle-featured' : ''}">
+          ${app.badge ? `<span class="app-badge">${app.badge}</span>` : ''}
+          <div class="squircle-core" style="background: ${app.gradient};">${app.icon}</div>
+        </div>
+        <span class="app-name">${app.name}</span>
+      `;
+      btn.addEventListener('click', () => openLaunchModal(app));
+      return btn;
+    }
+
+    /* ---------- Portal home: real business directory ---------- */
+    const bizGrid = document.getElementById('biz-grid');
+    const kwChips = document.getElementById('kw-chips');
+    const kwDirCount = document.getElementById('kw-dir-count');
+    const kwEmpty = document.getElementById('kw-empty');
+    const kwMore = document.getElementById('kw-more');
+    const kwSearchInput = document.getElementById('kw-search-input');
+    const kwSearchClear = document.getElementById('kw-search-clear');
+    const homeScroll = document.getElementById('home-scroll');
+    const DIR_PAGE = 24;
+    const dirState = { q: '', cat: 'All', shown: DIR_PAGE };
+
+    const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const initials = (name) => {
+      const words = String(name || '').replace(/[^A-Za-z0-9& ]/g, ' ').split(/\s+/).filter(Boolean);
+      return ((words[0] || 'K')[0] + (words[1] ? words[1][0] : '')).toUpperCase();
+    };
+    const ICON_PHONE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>';
+    const ICON_MAIL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>';
+
+    function bizMatches(b) {
+      if (dirState.cat !== 'All' && b.c !== dirState.cat) return false;
+      const q = dirState.q.trim().toLowerCase();
+      if (!q) return true;
+      const hay = (b.n + ' ' + (b.c || '') + ' ' + (b.t || '') + ' ' + (b.address || '')).toLowerCase();
+      return q.split(/\s+/).every(w => hay.includes(w));
+    }
+
+    function bizCard(b) {
+      const card = document.createElement('article');
+      card.className = 'biz-card';
+      const sub = b.t ? `${b.c} &bull; ${esc(b.t)}` : esc(b.c || '');
+      let btns = '';
+      if (b.tel || b.phone) btns += `<button type="button" class="biz-btn" data-act="call">${ICON_PHONE}<span>Call</span></button>`;
+      if (b.email) btns += `<a class="biz-btn" data-act="email" href="mailto:${esc(b.email)}">${ICON_MAIL}<span>Emails</span></a>`;
+      btns += `<button type="button" class="biz-btn" data-act="details"><span>Details</span></button>`;
+      card.innerHTML = `
+        <div class="biz-logo"><span class="biz-mono">${esc(initials(b.n))}</span>${b.logo ? `<img src="${esc(b.logo)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</div>
+        <h3>${esc(b.n)}</h3>
+        <p class="biz-sub">${sub}</p>
+        <div class="biz-card-btns">${btns}</div>
+      `;
+      card.addEventListener('click', () => openBizSheet(b));
+      const callBtn = card.querySelector('[data-act="call"]');
+      if (callBtn) callBtn.addEventListener('click', (e) => { e.stopPropagation(); openCallSheet(b); });
+      const emailBtn = card.querySelector('[data-act="email"]');
+      if (emailBtn) emailBtn.addEventListener('click', (e) => { e.stopPropagation(); });
+      const detBtn = card.querySelector('[data-act="details"]');
+      if (detBtn) detBtn.addEventListener('click', (e) => { e.stopPropagation(); openBizSheet(b); });
+      return card;
+    }
+
+    function renderBiz() {
+      const list = BIZ_DATA.filter(bizMatches);
+      kwDirCount.textContent = (dirState.cat === 'All' && !dirState.q.trim())
+        ? `${BIZ_DATA.length} local businesses`
+        : `${list.length} match${list.length === 1 ? '' : 'es'}`;
+      bizGrid.innerHTML = '';
+      list.slice(0, dirState.shown).forEach(b => bizGrid.appendChild(bizCard(b)));
+      kwEmpty.hidden = list.length > 0;
+      kwMore.style.display = list.length > dirState.shown ? '' : 'none';
+    }
+
+    function renderChips() {
+      const counts = {};
+      BIZ_DATA.forEach(b => { counts[b.c] = (counts[b.c] || 0) + 1; });
+      const cats = ['All', ...Object.keys(counts).sort((a, b2) => counts[b2] - counts[a])];
+      kwChips.innerHTML = '';
+      cats.forEach(cat => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'kw-chip' + (dirState.cat === cat ? ' active' : '');
+        chip.textContent = cat;
+        chip.addEventListener('click', () => {
+          dirState.cat = cat; dirState.shown = DIR_PAGE;
+          kwChips.querySelectorAll('.kw-chip').forEach(c => c.classList.toggle('active', c.textContent === cat));
+          renderBiz();
+        });
+        kwChips.appendChild(chip);
+      });
+    }
+
+    kwSearchInput.addEventListener('input', () => {
+      dirState.q = kwSearchInput.value; dirState.shown = DIR_PAGE;
+      kwSearchClear.hidden = !kwSearchInput.value;
+      renderBiz();
+    });
+    kwSearchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') document.getElementById('kw-dir-head').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    kwSearchClear.addEventListener('click', () => {
+      kwSearchInput.value = ''; dirState.q = ''; dirState.shown = DIR_PAGE;
+      kwSearchClear.hidden = true; renderBiz(); kwSearchInput.focus();
+    });
+    document.getElementById('kw-empty-reset').addEventListener('click', () => {
+      kwSearchInput.value = ''; dirState.q = ''; dirState.cat = 'All'; dirState.shown = DIR_PAGE;
+      kwSearchClear.hidden = true; renderChips(); renderBiz();
+    });
+    kwMore.addEventListener('click', () => { dirState.shown += DIR_PAGE; renderBiz(); });
+
+    /* ---------- Business sheet + call sheet ---------- */
+    const bizModal = document.getElementById('biz-modal');
+    const callModal = document.getElementById('call-modal');
+    let currentBiz = null;
+
+    function logoHTML(b, monoClass) {
+      return `<span class="biz-mono ${monoClass || ''}">${esc(initials(b.n))}</span>${b.logo ? `<img src="${esc(b.logo)}" alt="" onerror="this.remove()">` : ''}`;
+    }
+
+    function openBizSheet(b) {
+      currentBiz = b;
+      document.getElementById('biz-logo-lg').innerHTML = logoHTML(b);
+      document.getElementById('biz-name').textContent = b.n;
+      document.getElementById('biz-sub').textContent = b.t ? `${b.c} • ${b.t}` : (b.c || '');
+      const addrWrap = document.getElementById('biz-address-wrap');
+      if (b.address) { addrWrap.style.display = ''; document.getElementById('biz-address').textContent = b.address; }
+      else addrWrap.style.display = 'none';
+      const hoursWrap = document.getElementById('biz-hours-wrap');
+      const hoursEl = document.getElementById('biz-hours');
+      if (b.hours && b.hours.length) {
+        hoursWrap.style.display = '';
+        hoursEl.innerHTML = b.hours.map(h => {
+          const i = h.indexOf(':');
+          const day = i > -1 ? h.slice(0, i) : h;
+          const rest = i > -1 ? h.slice(i + 1).trim() : '';
+          return `<div><span>${esc(day)}</span><span>${esc(rest)}</span></div>`;
+        }).join('');
+      } else hoursWrap.style.display = 'none';
+      const callBtn = document.getElementById('biz-call');
+      callBtn.style.display = (b.tel || b.phone) ? '' : 'none';
+      const emailBtn = document.getElementById('biz-email');
+      if (b.email) { emailBtn.style.display = ''; emailBtn.href = 'mailto:' + b.email; } else emailBtn.style.display = 'none';
+      const webBtn = document.getElementById('biz-web');
+      if (b.website) { webBtn.style.display = ''; webBtn.href = b.website; } else webBtn.style.display = 'none';
+      document.getElementById('biz-dir').href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(b.n + ' ' + (b.address || ''));
+      bizModal.classList.add('open');
+    }
+    function closeBizModal() { bizModal.classList.remove('open'); }
+
+    function openCallSheet(b) {
+      document.getElementById('call-name').textContent = b.n;
+      const entries = [];
+      if (b.phone) entries.push({ label: b.t || 'Main', phone: b.phone, tel: b.tel || ('+1' + b.phone.replace(/\D/g, '').slice(-10)) });
+      (b.locs || []).forEach(L => {
+        if (L.phone && (!b.tel || L.tel !== b.tel)) entries.push({ label: L.label || 'Location', phone: L.phone, tel: L.tel || ('+1' + L.phone.replace(/\D/g, '').slice(-10)) });
+      });
+      document.getElementById('call-list').innerHTML = entries.map(en => `
+        <a class="call-item" href="tel:${esc(en.tel)}">
+          <span><span class="call-loc">${esc(en.label)}</span><br><span class="call-num">${esc(en.phone)}</span></span>
+          <span class="call-go">${ICON_PHONE}<span>Call</span></span>
+        </a>`).join('');
+      callModal.classList.add('open');
+    }
+    function closeCallModal() { callModal.classList.remove('open'); }
+
+    document.getElementById('biz-call').addEventListener('click', () => { if (currentBiz) { closeBizModal(); openCallSheet(currentBiz); } });
+    document.querySelector('[data-close-biz]').addEventListener('click', closeBizModal);
+    document.querySelector('[data-close-call]').addEventListener('click', closeCallModal);
+    bizModal.addEventListener('click', (e) => { if (e.target === bizModal) closeBizModal(); });
+    callModal.addEventListener('click', (e) => { if (e.target === callModal) closeCallModal(); });
+
+    /* ---------- In-page app frame (KosherChat) ---------- */
+    const frameModal = document.getElementById('app-frame-modal');
+    const appFrame = document.getElementById('app-frame');
+    function openAppFrame(url, title) {
+      document.getElementById('frame-title').textContent = title;
+      appFrame.src = url;
+      frameModal.classList.add('open');
+    }
+    function closeAppFrame() {
+      frameModal.classList.remove('open');
+      appFrame.src = 'about:blank';
+    }
+    document.getElementById('frame-close').addEventListener('click', closeAppFrame);
+
+    /* ---------- Apps grid (existing tiles + folders) ---------- */
+    function buildAppsGrid() {
+      const grid = document.getElementById('apps-grid');
+      grid.innerHTML = '';
+      APPS_CONFIG.forEach(app => grid.appendChild(createTile(app)));
+      const folders = [
+        { cat: 'all', name: 'App Library', gradient: 'linear-gradient(145deg, #3B82F6, #8B5CF6)', icon: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="7.5" height="7.5" rx="2.4" fill="#fff" fill-opacity="0.95"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.4" fill="#fff" fill-opacity="0.7"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.4" fill="#fff" fill-opacity="0.7"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2.4" fill="#fff" fill-opacity="0.95"/></svg>' },
+        { cat: 'google', name: 'Google', gradient: 'linear-gradient(145deg, #FFFFFF, #E2E8F0)', icon: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none"><path d="M21.8 12.2c0-.7-.1-1.4-.2-2H12v3.9h5.5c-.2 1.3-1 2.4-2.1 3.1v2.6h3.4c2-1.8 3-4.5 3-7.6z" fill="#4285F4"/><path d="M12 22c2.7 0 5-.9 6.7-2.4l-3.4-2.6c-.9.6-2.1 1-3.3 1-2.6 0-4.8-1.7-5.5-4.1H3v2.7C4.7 19.9 8.1 22 12 22z" fill="#34A853"/><path d="M6.5 13.9c-.2-.6-.3-1.2-.3-1.9s.1-1.3.3-1.9V7.4H3C2.4 8.8 2 10.4 2 12s.4 3.2 1 4.6l3.5-2.7z" fill="#FBBC05"/><path d="M12 6c1.5 0 2.8.5 3.9 1.5l2.9-2.9C17 3 14.7 2 12 2 8.1 2 4.7 4.1 3 7.4l3.5 2.7C7.2 7.7 9.4 6 12 6z" fill="#EA4335"/></svg>' },
+        { cat: 'custom', name: 'Custom Tools', gradient: 'linear-gradient(145deg, #0EA5E9, #6366F1)', icon: '<svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z"/></svg>' }
+      ];
+      folders.forEach(f => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'app-tile';
+        btn.innerHTML = `
+          <div class="squircle-glass">
+            <div class="squircle-core" style="background: ${f.gradient};">${f.icon}</div>
+          </div>
+          <span class="app-name">${f.name}</span>
+        `;
+        btn.addEventListener('click', () => openFolderModal(f.cat));
+        grid.appendChild(btn);
+      });
+    }
+
+    /* ---------- Nav + dock wiring ---------- */
+    function setActiveNav(key) {
+      document.querySelectorAll('.kw-nav-pill').forEach(p => {
+        p.classList.toggle('active', p.dataset.nav === key);
+      });
+    }
+    function goSection(key) {
+      if (key === 'home') {
+        setActiveNav('home');
+        homeScroll.scrollTo({ top: 0, behavior: 'smooth' });
+      } else if (key === 'directory') {
+        setActiveNav('directory');
+        document.getElementById('kw-dir-head').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else if (key === 'shop' || key === 'realestate' || key === 'deals') {
+        window.open(PORTAL_URL, '_blank', 'noopener');
+      } else if (key === 'chat') {
+        openAppFrame(CHAT_URL, 'KosherChat');
+      } else if (key === 'shell') {
+        lockKiosk();
+      }
+    }
+    document.querySelectorAll('[data-nav]').forEach(btn => {
+      btn.addEventListener('click', () => goSection(btn.dataset.nav));
+    });
+    document.querySelectorAll('[data-dock]').forEach(btn => {
+      btn.addEventListener('click', () => goSection(btn.dataset.dock));
+    });
+
+    function buildHome() {
+      renderChips();
+      renderBiz();
+      buildAppsGrid();
+    }
+
+    const folderModal = document.getElementById('folder-modal');
+    const folderTitle = document.getElementById('folder-title');
+    const folderSub = document.getElementById('folder-sub');
+    const folderGrid = document.getElementById('folder-grid');
+    const searchWrap = document.getElementById('search-wrap');
+    const appSearch = document.getElementById('app-search');
+
+    const FOLDER_META = {
+      all:    { title: 'App Library', sub: 'Search or tap any app to launch' },
+      google: { title: 'Google Workspace', sub: 'Gmail, Maps, Drive, Docs & Calendar' },
+      custom: { title: 'Custom Tools', sub: 'Kosher WhatsApp, Portal & Utilities' }
+    };
+
+    let activeFolder = 'all';
+
+    function renderFolderItems(filter = '') {
+      folderGrid.innerHTML = '';
+      const q = filter.trim().toLowerCase();
+      APPS_CONFIG
+        .filter(a => a.categories.includes(activeFolder))
+        .filter(a => !q || a.name.toLowerCase().includes(q))
+        .forEach(a => folderGrid.appendChild(createTile(a)));
+    }
+
+    function openFolderModal(cat) {
+      activeFolder = cat;
+      const meta = FOLDER_META[cat] || FOLDER_META.all;
+      folderTitle.textContent = meta.title;
+      folderSub.textContent = meta.sub;
+      searchWrap.classList.toggle('hidden', cat !== 'all');
+      appSearch.value = '';
+      renderFolderItems('');
+      folderModal.classList.add('open');
+    }
+
+    function closeFolderModal() {
+      folderModal.classList.remove('open');
+    }
+
+    appSearch.addEventListener('input', (e) => renderFolderItems(e.target.value));
+    document.getElementById('folder-close').addEventListener('click', closeFolderModal);
+    folderModal.addEventListener('click', (e) => { if (e.target === folderModal) closeFolderModal(); });
+
+    const launchModal = document.getElementById('launch-modal');
+    const launchIconWrap = document.getElementById('launch-icon-wrap');
+    const launchName = document.getElementById('launch-name');
+    const launchUrl = document.getElementById('launch-url');
+    const launchGo = document.getElementById('launch-go');
+
+    function openLaunchModal(app) {
+      launchIconWrap.style.background = app.gradient;
+      launchIconWrap.innerHTML = app.icon;
+      launchName.textContent = app.name;
+      launchUrl.textContent = app.url;
+      launchGo.href = app.url;
+      launchModal.classList.add('open');
+    }
+
+    function closeLaunchModal() {
+      launchModal.classList.remove('open');
+    }
+
+    document.getElementById('launch-cancel').addEventListener('click', closeLaunchModal);
+    launchModal.addEventListener('click', (e) => { if (e.target === launchModal) closeLaunchModal(); });
+
+    document.querySelectorAll('[data-folder]').forEach(btn => {
+      btn.addEventListener('click', () => openFolderModal(btn.dataset.folder));
+    });
+    document.querySelectorAll('[data-launch]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const app = APPS_CONFIG.find(a => a.id === btn.dataset.launch);
+        if (app) openLaunchModal(app);
+      });
+    });
+
+    window.addEventListener('load', () => {
+      tickClock();
+      setInterval(tickClock, 1000);
+      buildHome();
+
+      const curtain = document.getElementById('intro-curtain');
+      const shell = document.getElementById('kiosk-shell');
+
+      setTimeout(() => {
+        shell.classList.add('ready');
+        curtain.classList.add('done');
+      }, 1150);
+    });
+  </script>
+</body>
+</html>
